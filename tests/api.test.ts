@@ -345,6 +345,10 @@ test('Multiple restaurants: scoped catalogs, duplicates, opinions and retries pr
   assert.equal(feed.platos[0].restaurante_nombre, second.nombre);
   assert.equal(feed.platos[0].ultima_publicacion, current.opiniones[0].creada_en);
   assert.equal(feed.platos[0].foto_clave, latestPhoto);
+  assert.equal(feed.ultimas_opiniones.length, 3);
+  assert.deepEqual(feed.ultimas_opiniones.slice(0, 2).map((o: any) => [o.id, o.plato_id, o.foto_clave]),
+    current.opiniones.slice(0, 2).map((o: any) => [o.id, secondDish.id, o.foto_clave]));
+
   assert.deepEqual((await (await request('/api/restaurantes/second-test/platos')).json() as any).platos.map((d: any) => d.id), [secondDish.id]);
   assert.deepEqual(await (await request('/api/restaurantes/el-volante/platos')).json(), beforeCatalog);
   assert.deepEqual(await (await request('/api/platos')).json(), beforeCatalog);

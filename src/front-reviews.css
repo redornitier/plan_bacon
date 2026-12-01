@@ -1,0 +1,53 @@
+.cover-picker {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  padding-inline: 5px;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 650;
+}
+.cover-picker select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.cover-picker:focus-within { outline: 2px solid var(--rust); outline-offset: 2px; border-radius: 4px; }
+.front-reviews { margin-bottom: 20px; padding-bottom: 14px; border-bottom: 3px double var(--ink); }
+.front-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 3px double var(--ink); padding-bottom: 8px; }
+.front-heading h2 { font: italic 700 clamp(32px, 8.5vw, 58px)/1.05 Georgia, serif; letter-spacing: -.055em; }
+.front-heading button { background: transparent; border: 0; color: var(--rust); min-height: 44px; padding: 2px; font-size: 12px; font-weight: 700; }
+.front-rail { position: relative; }
+.front-story { min-width: 0; display: grid; grid-template-columns: clamp(72px, 20vw, 110px) minmax(0, 1fr); align-items: start; gap: 12px; padding: 12px 0; }
+.front-story + .front-story { border-top: 1px solid var(--line); }
+.front-photo { position: relative; background: #e6d9c2; aspect-ratio: .94; }
+.front-photo img { display: block; width: 100%; height: 100%; position: absolute; inset: 0; object-fit: cover; }
+.front-score { position: absolute; bottom: 6px; right: 6px; display: flex; align-items: baseline; gap: 1px; line-height: 1; background: var(--gold); padding: 2px 6px; border: 1px solid var(--ink); box-shadow: 1.5px 1.5px var(--ink); transform: rotate(-4deg); }
+.front-score b { font: italic 700 24px/1 Georgia, serif; }
+.front-score small { font-size: 9px; font-weight: 700; }
+.front-copy { min-width: 0; overflow-wrap: anywhere; }
+.front-copy .front-place { color: var(--rust); font-size: 10px; line-height: 1.3; letter-spacing: .075em; font-weight: 700; text-transform: uppercase; }
+.front-story h3 { font: 700 clamp(21px, 5vw, 28px)/1.07 Georgia, serif; letter-spacing: -.035em; margin: 4px 0 6px; }
+.front-story h3 span { color: var(--rust); font: 500 .6em system-ui; }
+.front-story a:hover { text-decoration: underline; }
+.front-story blockquote { margin: 0; font: 16px/1.35 Georgia, serif; }
+.front-copy .front-author { color: var(--muted); font: 650 12px/1.4 system-ui; margin-top: 6px; }
+.front-reviews[data-mode=destacada] .front-story:first-child { display: block; }
+.front-reviews[data-mode=destacada] .front-story:first-child .front-photo { aspect-ratio: auto; height: clamp(170px, 48vw, 280px); margin-bottom: 10px; }
+.front-reviews[data-mode=destacada] .front-story:first-child h3 { font-size: clamp(27px, 6vw, 34px); }
+.front-reviews[data-mode=destacada] .front-story:not(:first-child) { grid-template-columns: 1fr clamp(72px, 22vw, 98px); }
+.front-reviews[data-mode=destacada] .front-story:not(:first-child) .front-photo { grid-column: 2; grid-row: 1; }
+.front-reviews[data-mode=destacada] .front-story:not(:first-child) .front-copy { grid-column: 1; grid-row: 1; }
+.front-reviews[data-mode=carrusel] .front-rail { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; padding-top: 12px; }
+.front-reviews[data-mode=carrusel] .front-story { display: block; flex: 0 0 88%; scroll-snap-align: start; padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 5px; background: #fffaf0; }
+.front-reviews[data-mode=carrusel] .front-photo { aspect-ratio: auto; height: clamp(150px, 42vw, 240px); }
+.front-reviews[data-mode=carrusel] .front-copy { padding: 12px; }
+.front-controls { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+.front-controls span { margin-right: auto; font-size: 12px; color: var(--muted); }
+.front-controls button { border: 1px solid var(--line); border-radius: 5px; width: 44px; height: 44px; background: transparent; color: var(--ink); }
+@media (min-width: 760px) {
+  .front-reviews[data-mode=bocados] .front-rail { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+  .front-reviews[data-mode=bocados] .front-story { grid-template-columns: minmax(70px, 30%) 1fr; border: 0; }
+  .front-reviews[data-mode=destacada] .front-rail { display: grid; grid-template-columns: 1.2fr 1fr; column-gap: 24px; }
+  .front-reviews[data-mode=destacada] .front-story:first-child { grid-row: span 2; }
+  .front-reviews[data-mode=carrusel] .front-story { flex-basis: 60%; display: grid; grid-template-columns: 1fr 1fr; gap: 0; }
+}

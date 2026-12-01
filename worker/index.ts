@@ -1,5 +1,5 @@
 import { charLength, cleanName, filterAndSort, MAX_PHOTO_BYTES, normalizeName, sortOpinions } from '../shared/domain';
-import type { Config, Dish, Opinion, Profile, ProfileLikes, PublicProfile, Restaurant, RestaurantSummary } from '../shared/domain';
+import type { Config, Dish, FrontReview, Opinion, Profile, ProfileLikes, PublicProfile, Restaurant, RestaurantSummary } from '../shared/domain';
 import { serviceDate } from '../shared/menu';
 import type { Env } from './env';
 import { HttpError } from './errors';
@@ -23,13 +23,13 @@ const summary = `SELECT d.*, r.nombre restaurante_nombre, r.archivado restaurant
   LEFT JOIN opiniones latest ON latest.id = (SELECT o.id FROM opiniones o
     WHERE o.plato_id = d.id ORDER BY o.creada_en DESC, o.id DESC LIMIT 1)`;
 
-async function catalogResponse(env: Env, url: URL, scope: string, id: string, defaultSort: string) {
+async function catalogDishes(env: Env, url: URL, scope: string, id: string, defaultSort: string) {
   const { results } = await env.DB.prepare(`SELECT dish.*,
     (SELECT json_group_array(a.nombre) FROM platos_alias a
       WHERE a.restaurante_id=dish.restaurante_id AND a.plato_id=dish.id) AS alias_json
     FROM (${summary} WHERE ${scope}) dish`).bind(serviceDate(), id).all<Dish & { alias_json: string }>();
   const dishes = results.map(({ alias_json, ...dish }) => ({ ...dish, aliases: JSON.parse(alias_json) as string[] }));
-  return json({ platos: filterAndSort(dishes, url.searchParams.get('q') ?? '', url.searchParams.get('sort') ?? defaultSort) });
+  return filterAndSort(dishes, url.searchParams.get('q') ?? '', url.searchParams.get('sort') ?? defaultSort);
 }
 
 async function getRestaurant(env: Env, id: string) {
@@ -153,7 +153,16 @@ async function route(request: Request, env: Env): Promise<Response> {
     return json({ restaurante, restaurantes, perfiles, sesion: await currentMember(request, env) } satisfies Config);
   }
   if (path === '/api/catalogo' && request.method === 'GET') {
-    return catalogResponse(env, url, `d.archivado=0 AND r.archivado=0 AND r.grupo_id = ${groupScope}`, env.RESTAURANT_ID, 'recent');
+    const [platos, latest] = await Promise.all([
+      catalogDishes(env, url, `d.archivado=0 AND r.archivado=0 AND r.grupo_id = ${groupScope}`, env.RESTAURANT_ID, 'recent'),
+      env.DB.prepare(`SELECT o.id, o.plato_id, d.nombre plato_nombre, r.nombre restaurante_nombre,
+        p.nombre_visible, o.foto_clave, o.valoracion, o.comentario
+        FROM opiniones o JOIN platos d ON d.id=o.plato_id JOIN restaurantes r ON r.id=d.restaurante_id
+        JOIN perfiles p ON p.id=o.perfil_id
+        WHERE d.archivado=0 AND r.archivado=0 AND r.grupo_id=${groupScope}
+        ORDER BY o.creada_en DESC, o.id DESC LIMIT 3`).bind(env.RESTAURANT_ID).all<FrontReview>(),
+    ]);
+    return json({ platos, ultimas_opiniones: latest.results });
   }
   if (path === '/api/restaurantes' && request.method === 'GET') {
     const { results } = await env.DB.prepare(`SELECT r.id, r.nombre,
@@ -187,7 +196,7 @@ async function route(request: Request, env: Env): Promise<Response> {
     const scope = url.searchParams.get('historial') === '1'
       ? 'd.restaurante_id = ?'
       : 'd.restaurante_id = ? AND d.archivado=0 AND r.archivado=0';
-    return catalogResponse(env, url, scope, restaurantId, 'name');
+    return json({ platos: await catalogDishes(env, url, scope, restaurantId, 'name') });
   }
   if (catalogPath && request.method === 'POST') {
     if ((await getRestaurant(env, restaurantId)).archivado) throw new HttpError(409, 'Este restaurante está archivado.');

@@ -1,7 +1,7 @@
 import type { MouseEvent } from 'react';
 
 export interface CatalogFilters { query: string; sort: string; onlyMenu: boolean }
-export interface CatalogPosition { dishId: string; index: number; top: number }
+export interface CatalogPosition { dishId: string; index: number; top: number; reviewId?: number }
 interface DishOrigin { catalog: string; dishId: string; distance: number }
 interface NavigationState { position?: CatalogPosition; origin?: DishOrigin }
 
@@ -71,11 +71,11 @@ function ordinaryClick(event: MouseEvent) {
   return !event.defaultPrevented && event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
 }
 
-export function openDish(event: MouseEvent<HTMLAnchorElement>, dishId: string, index: number) {
+export function openDish(event: MouseEvent<HTMLAnchorElement>, dishId: string, index: number, reviewId?: number) {
   if (!ordinaryClick(event)) return;
   event.preventDefault();
   const catalog = currentRoute();
-  const position = { dishId, index, top: event.currentTarget.getBoundingClientRect().top };
+  const position = { dishId, index, reviewId, top: event.currentTarget.getBoundingClientRect().top };
   window.history.replaceState({ ...window.history.state, planBacon: { position } }, '');
   writeRoute('/platos/' + dishId, { origin: { catalog, dishId, distance: 1 } });
 }

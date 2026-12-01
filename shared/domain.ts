@@ -28,6 +28,10 @@ export interface Dish {
   restaurante_nombre: string; ultima_publicacion: string | null; ultima_opinion_id: number | null;
   media: number | null; total: number; foto_clave: string | null;
 }
+export type FrontReview = Pick<Opinion, 'id' | 'plato_id' | 'nombre_visible' | 'foto_clave' | 'valoracion' | 'comentario'> & {
+  plato_nombre: string; restaurante_nombre: string;
+};
+
 export interface Opinion {
   id: number; plato_id: string; perfil_id: string; nombre_visible: string; avatar_url?: string | null;
   perfil_disponible?: boolean;

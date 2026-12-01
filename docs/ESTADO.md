@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-Actualizado el 25 de noviembre de 2026. Versión de la aplicación 0.12.0.
+Actualizado el 1 de diciembre de 2026. Versión de la aplicación 0.12.0.
 
 ## Punto de partida para otro chat u ordenador
 
@@ -10,7 +10,13 @@ Las cinco altas se aplicaron a la base de producción y a la base local de este 
 
 El código usa React/TypeScript/Vite con Cloudflare Workers, D1, R2 Standard y el binding Images. Instalación y mantenimiento detallados en `README.md`; flujo de dos ordenadores en `DOS_ORDENADORES.md`.
 
-El panel **Administrar la mesa** está publicado desde el 25 de noviembre de 2026. La versión activa es `96ba70bf-23bf-49bc-a018-def9bcc0c7dc`, con las migraciones 0001–0008 aplicadas. Las menciones a la publicación pendiente del panel en los apartados anteriores de trabajo describen el estado de aquellas publicaciones, ya superado.
+El panel **Administrar la mesa** está publicado desde el 25 de noviembre de 2026. El panel se publicó en la versión `96ba70bf-23bf-49bc-a018-def9bcc0c7dc`, con las migraciones 0001–0008 aplicadas. Las menciones a la publicación pendiente del panel en los apartados anteriores de trabajo describen el estado de aquellas publicaciones, ya superado.
+
+## Portadas para comparar · 1 de diciembre de 2026
+
+Cloudflare publicó la versión `65c1332b-a717-45d0-a52e-dd36f9fce56d` en la web habitual. «Portada», junto al perfil o a «Entrar», permite elegir Destacada, Tres bocados o Carrusel. Tres bocados es la opción inicial. Cada navegador recuerda su elección.
+
+La portada general abre con «La mesa opina» y las tres valoraciones más recientes de platos y restaurantes activos del grupo, ordenadas por publicación e ID. El catálogo «Explorar platos» sigue en la misma página. La consulta utiliza el esquema existente. Pasaron las 96 pruebas y se verificaron las tres presentaciones en navegador con la copia local restaurada.
 
 ## Decisiones vigentes
 
@@ -160,7 +166,7 @@ F1, F2, F5 y F6 están publicadas desde el 24 de noviembre de 2026. La copia de 
 
 ## Pendientes
 
-- [ ] Explorar una **vista de revista en la portada** con los 3 a 5 comentarios más recientes. Quien entre para elegir qué comer debe poder ver los platos directamente desde la portada.
+- [ ] Probar con el grupo las tres portadas publicadas y decidir cuál ayuda más a elegir qué pedir.
 
 - [ ] Explorar **«Me lo pido por ti»** (idea de producto, 26 de noviembre de 2026). Al elegir un plato, la persona puede señalar la opinión concreta que la convenció. Después de comer, recupera esa opinión y puede responder a su autor con su propia foto, nota y comentario. La respuesta se publica como valoración del plato. La hipótesis es que tener a alguien a quien contarle cómo salió el pedido despierta las ganas de valorar y que ver el efecto de una recomendación anima a su autor a escribir otra. En una prueba, observar cuántas elecciones terminan en una valoración espontánea y quién vuelve a valorar en otra comida.
 

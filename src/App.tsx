@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { api, ApiError } from './api';
+import { CoverPicker, FrontReviews, readCover, saveCover } from './FrontReviews';
+import type { CoverMode } from './FrontReviews';
 import { Login, MyProfile, People } from './Accounts';
 import { Avatar } from './Avatar';
 import { AdminCatalog } from './AdminCatalog';
@@ -15,7 +17,7 @@ import { watchReviewViewport } from './reviewViewport';
 import { listDrafts, removeDraft } from './reviewDrafts';
 import type { DraftListing } from './reviewDrafts';
 import { charLength, cleanName, filterAndSort, hasExactDishName, MAX_PHOTO_BYTES, normalizeName, PHOTO_TYPES, photoUrl, sortOpinions } from '../shared/domain';
-import type { Config, Detail, Dish, Opinion, Profile, Restaurant } from '../shared/domain';
+import type { Config, Detail, Dish, FrontReview, Opinion, Profile, Restaurant } from '../shared/domain';
 import { serviceDate } from '../shared/menu';
 
 function Icon({ name, size = 20 }: { name: 'arrow' | 'plus' | 'search' | 'camera' | 'image' | 'sort' | 'back' | 'check' | 'star'; size?: number }) {
@@ -73,6 +75,7 @@ function useLoad<T>(url: string | null, refreshKey = '') {
 }
 
 export default function App() {
+  const [coverMode, setCoverMode] = useState(readCover);
   const [configRevision, setConfigRevision] = useState(0);
   const config = useLoad<Config>('/api/config', String(configRevision));
   const refreshAdministration = useCallback(() => setConfigRevision(n => n + 1), []);
@@ -152,6 +155,7 @@ export default function App() {
   const page = <>
     <a className="skip-link" href="#main">Saltar al contenido</a>
     {!reviewing && <header className={`site-header${showCatalog ? ' catalog-header' : showDish ? ' dish-header' : ''}`}><a href="#/" className="brand" aria-label="Plan Bacon, inicio"><img className="brand-logo" src="/brand/plan-bacon.svg" alt="Plan Bacon" width="1529" height="748"/></a>
+      {showCatalog && catalog?.path === '/' && <CoverPicker mode={coverMode} onChange={mode => { setCoverMode(mode); saveCover(mode); }}/>}
       {profile ? <details className="account-menu" key={route}><summary aria-label={`Menú de ${profile.nombre_visible}`}><Avatar person={profile}/></summary><div>
         <strong>{profile.nombre_visible}</strong>
         <a href="#/mi-perfil">Mi perfil</a>{profile.administrador && <a href="#/administracion">Administrar la mesa</a>}<button className="text-button" onClick={logout}>Cerrar sesión</button></div></details>
@@ -184,7 +188,7 @@ export default function App() {
           <select id="menu-restaurant" value="" onChange={e => go(`${restaurantPath(e.target.value)}/menu`)}><option value="" disabled>Elige un restaurante</option>
           {restaurants.map(r => <option key={r.id} value={r.id}>{r.nombre}</option>)}</select></div></section> :
         addingDish ? <NewDish key={restaurantId} restaurants={restaurants} initialRestaurant={restaurantId} profile={profile!} initialName={query} onCreated={() => setNotice('Plato añadido. Ya puedes valorar tu ración.')}/> :
-        <Catalog restaurants={restaurants} restaurantId={restaurantId} query={query} setQuery={query => updateFilters({ query })} sort={sort} setSort={sort => updateFilters({ sort })}
+        <Catalog coverMode={coverMode} restaurants={restaurants} restaurantId={restaurantId} query={query} setQuery={query => updateFilters({ query })} sort={sort} setSort={sort => updateFilters({ sort })}
           onlyMenu={onlyMenu} setOnlyMenu={onlyMenu => updateFilters({ onlyMenu })} menuNotice={menuNotice?.restaurant === restaurantId ? menuNotice.text : undefined}/>
       )}
     </main>
@@ -231,9 +235,9 @@ const catalogOrders = [
   { value: 'reviews', label: 'Más opiniones' },
 ];
 
-export function Catalog({ restaurants, restaurantId, query, setQuery, sort, setSort, onlyMenu, setOnlyMenu, menuNotice }: {
+export function Catalog({ restaurants, restaurantId, query, setQuery, sort, setSort, onlyMenu, setOnlyMenu, menuNotice, coverMode = 'bocados' }: {
   restaurants: Restaurant[]; restaurantId: string; query: string; setQuery: (value: string) => void; sort: string; setSort: (value: string) => void;
-  onlyMenu: boolean; setOnlyMenu: (value: boolean) => void; menuNotice?: string;
+  onlyMenu: boolean; setOnlyMenu: (value: boolean) => void; menuNotice?: string; coverMode?: CoverMode;
 }) {
   const today = useSyncExternalStore(subscribeToCalendar, serviceDate);
   const [menuRefresh, setMenuRefresh] = useState(0);
@@ -245,7 +249,7 @@ export function Catalog({ restaurants, restaurantId, query, setQuery, sort, setS
   }, [onlyMenu]);
   // A menu can change while the catalog stays open, including in another tab.
   const catalogVersion = onlyMenu ? `${today}/menu/${restaurantId}/${menuRefresh}` : today;
-  const list = useLoad<{ platos: Dish[] }>('/api/catalogo', catalogVersion);
+  const list = useLoad<{ platos: Dish[]; ultimas_opiniones?: FrontReview[] }>('/api/catalogo', catalogVersion);
   const section = useRef<HTMLElement>(null);
   const [openTools, setOpenTools] = useState<'add' | 'filters' | null>(null);
   const addTools = useRef<HTMLDivElement>(null);
@@ -279,7 +283,9 @@ export function Catalog({ restaurants, restaurantId, query, setQuery, sort, setS
     if (!list.data || restoredList.current === listUrl) return;
     restoredList.current = listUrl;
     const cards = Array.from(section.current?.querySelectorAll<HTMLAnchorElement>('a.catalog-card') ?? []);
-    const card = cards.find(item => item.dataset.dishId === position.dishId) ?? cards[Math.min(position.index, cards.length - 1)];
+    const storyLink = Array.from(section.current?.querySelectorAll<HTMLAnchorElement>('a[data-review-id]') ?? [])
+      .find(link => link.dataset.reviewId === String(position.reviewId));
+    const card = storyLink ?? cards.find(item => item.dataset.dishId === position.dishId) ?? cards[Math.min(position.index, cards.length - 1)];
     if (card) {
       card.focus({ preventScroll: true });
       window.scrollTo(0, window.scrollY + card.getBoundingClientRect().top - Math.min(position.top, Math.max(0, window.innerHeight - 64)));
@@ -313,8 +319,10 @@ export function Catalog({ restaurants, restaurantId, query, setQuery, sort, setS
     }
   }
   return <section ref={section} tabIndex={-1} className="catalog" aria-label="Catálogo de platos">
-    <div className="catalog-heading catalog-title-row">
-      <h1>Platos de la mesa<span className="title-dot">.</span></h1>
+    {!restaurantId && !!list.data?.ultimas_opiniones?.length &&
+      <FrontReviews key={coverMode} mode={coverMode} reviews={list.data.ultimas_opiniones}/>}
+    <div className="catalog-heading catalog-title-row" id="explorar-platos">
+      <h1>Explorar platos<span className="title-dot">.</span></h1>
       <div className="catalog-disclosure" ref={addTools}>
         <button type="button" className="catalog-add" aria-expanded={openTools === 'add'} aria-controls="catalog-add-options" onClick={() => setOpenTools(openTools === 'add' ? null : 'add')}>
           <Icon name="plus" size={17}/>Añadir

@@ -14,3 +14,4 @@ import './social-profile.css';
 import './dish-detail.css';
 
 createRoot(document.getElementById('root')!).render(<React.StrictMode><App /></React.StrictMode>);
+import './front-reviews.css';
