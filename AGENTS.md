@@ -7,15 +7,22 @@
 - Consulta `git status` y respeta los cambios existentes. No sobrescribas trabajo del usuario ni restablezcas archivos ajenos al encargo.
 - No dependas del historial de un chat: registra las decisiones y pendientes que afecten al siguiente trabajo en `docs/ESTADO.md`.
 
+## Autorización y ejecución
+
+- Una autorización del usuario basta para completar el encargo. No exigir una segunda confirmación ni detenerse entre pasos que ya están autorizados.
+- Cuando el encargo incluya publicar, completar la implementación, las verificaciones y el despliegue sin volver a pedir permiso para publicarlo. Conservar el alcance solicitado y las preferencias registradas.
+- Pedir aclaración solo cuando falte información imprescindible o se necesite ampliar el alcance. Los requisitos obligatorios de las herramientas siguen aplicándose; no añadir aprobaciones propias por rutina.
+
 ## Reglas del producto vigentes
 
-- Un grupo con varios restaurantes y perfiles seleccionables sin autenticación. Tras elegir perfil se abre la lista de restaurantes; inicialmente solo El Volante, con todos sus datos originales. No añadir restaurantes ficticios.
-- `RESTAURANT_ID` identifica El Volante como referencia del grupo y destino de la API antigua. Las consultas y altas nuevas se acotan por restaurante; las fichas y opiniones comprueban la pertenencia al grupo.
+- Un grupo con varios restaurantes. El catálogo, las fichas y las fotos son públicos. La portada muestra los platos del grupo por última opinión publicada, con el restaurante en cada tarjeta y un filtro opcional de local. No añadir restaurantes ficticios.
+- `RESTAURANT_ID` identifica El Volante como referencia del grupo y destino de la API antigua. El catálogo general se acota al grupo y cada alta al restaurante elegido. Las fichas y opiniones comprueban la pertenencia al grupo.
+- Las altas de platos y las valoraciones requieren una sesión validada por el servidor. Alexandre administra las personas y sus accesos. Mantener las credenciales fuera del repositorio.
 - Cada perfil puede publicar tantas valoraciones como quiera por plato. La media cuenta todas las opiniones.
 - Se edita cada opinión por su ID, plato y perfil. Nunca volver al límite de una opinión por persona.
 - La ficha ordena por publicación más reciente o puntuación descendente; los empates de puntuación van por publicación.
 - El catálogo usa la foto de la última opinión publicada, aunque se edite una anterior.
-- Mantener la selección explícita de puntuación, la foto obligatoria, la normalización que conserva ñ y los reintentos sin duplicar envíos.
+- Mantener la selección explícita de puntuación, la foto y el comentario obligatorios al publicar o editar, la normalización que conserva ñ y los reintentos sin duplicar envíos.
 
 ## Entornos y datos
 

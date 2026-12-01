@@ -1,4 +1,3 @@
-/* Approved cooking slider, using the app’s existing light palette. */
 .rating-slider {
   padding: 0 0 26px;
   display: flex;
@@ -13,11 +12,9 @@
   --b-line: #e1d8c9;
   --b-rust: #a6402b;
   --b-track: #e9dfcf;
-  --b-hot: #ed753b;
+  --b-track-height: 32px;
   --b-pos: 49.5%;
-  --b-glow: .08;
-  --b-glow-strength: 1.42857;
-  --b-hue: 22;
+  --b-rim-light: 0;
   width: 100%;
   max-width: 500px;
   background: var(--b-paper);
@@ -31,12 +28,8 @@
   overflow: hidden;
   position: relative;
   isolation: isolate;
-  --b-steam: #9b7655;
-  --b-spark: #b85e20;
-  --b-herb: #637247;
   --b-plate: #fffcf4;
   --b-plate-rim: #e4d4bd;
-  --b-heat: 0;
 }
 
 .rating-slider * {
@@ -66,19 +59,6 @@
   text-align: center;
   padding: 24px 0 20px;
   isolation: isolate;
-}
-
-.rating-slider .bacon-aura {
-  position: absolute;
-  inset: -55px -10px;
-  z-index: -1;
-  pointer-events: none;
-  /* Reach full transparency at every edge, including above the score. */
-  background: radial-gradient(ellipse closest-side at center,
-    hsl(var(--b-hue) 95% 55% / calc(var(--b-glow) * var(--b-glow-strength))) 0%,
-    hsl(var(--b-hue) 95% 55% / calc(var(--b-glow) * .55)) 52%,
-    transparent 100%);
-  transition: opacity .2s;
 }
 
 .rating-slider .bacon-score {
@@ -125,17 +105,6 @@
   text-wrap: balance;
 }
 
-.rating-slider .bacon-caption {
-  margin-top: 9px;
-  color: var(--b-muted);
-  font-size: 12px;
-  line-height: 1.5;
-  min-height: 36px;
-  max-width: 280px;
-  margin: 3px auto 0;
-  text-wrap: balance;
-}
-
 .rating-slider .bacon-slider-wrap {
   position: relative;
   height: 64px;
@@ -145,7 +114,9 @@
 
 .rating-slider .bacon-track {
   position: absolute;
-  inset: 16px 0;
+  inset: 0;
+  height: var(--b-track-height);
+  margin-block: auto;
   border-radius: 40px;
   background: var(--b-track);
   overflow: hidden;
@@ -156,35 +127,49 @@
   position: absolute;
   inset: 0 auto 0 0;
   width: var(--b-pos);
-  border-radius: 40px;
-  background: linear-gradient(90deg,#87412b,#c75a33,var(--b-hot));
+  overflow: hidden;
+  background:
+    linear-gradient(180deg, #ffedc470, transparent 34%, transparent 68%, #6e251f33),
+    linear-gradient(95deg, #8a3729, #be502a 57%, #e8863d);
   opacity: .25;
   transition: opacity .2s;
 }
 
-.rating-slider .bacon-liquid {
+.rating-slider .bacon-fill::before {
+  content: '';
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  transition: opacity .3s;
-  pointer-events: none;
+  inset: 3px 3px auto 6px;
+  height: 2px;
+  border-radius: 50%;
+  background: linear-gradient(90deg, transparent, #ffddb091, #fff3d2bd);
 }
 
-.rating-slider .bacon-grain {
+.rating-slider .bacon-glint {
   position: absolute;
-  inset: 0;
-  background: repeating-linear-gradient(90deg,transparent 0,transparent calc(10% - 1px),var(--b-paper) calc(10% - 1px),var(--b-paper) 10%);
-  opacity: .1;
+  inset: 0 5px 0 auto;
+  width: 48px;
+  opacity: 0;
+  background: linear-gradient(108deg, transparent 10%, #fff4d3b3 50%, transparent 90%);
 }
 
 .rating-slider .bacon-rating[data-chosen=true] .bacon-fill {
   opacity: 1;
 }
 
-.rating-slider .bacon-rating[data-chosen=true] .bacon-liquid {
-  opacity: 1;
+@media (prefers-reduced-motion: no-preference) {
+  .rating-slider .bacon-glint { animation: bacon-glaze-glint .28s ease-out; }
+  .rating-slider .bacon-rating:focus-within .bacon-phrase { animation: bacon-phrase-in .16s ease-out; }
+}
+
+@keyframes bacon-glaze-glint {
+  from { transform: translateX(-56px); opacity: 0; }
+  50% { opacity: .9; }
+  to { transform: translateX(20px); opacity: 0; }
+}
+
+@keyframes bacon-phrase-in {
+  from { transform: translateY(3px); opacity: .7; }
+  to { transform: translateY(0); opacity: 1; }
 }
 
 .rating-slider input[type=range] {
@@ -204,7 +189,7 @@
 }
 
 .rating-slider input[type=range]::-webkit-slider-runnable-track {
-  height: 32px;
+  height: var(--b-track-height);
   background: transparent;
   border: 0;
 }
@@ -227,7 +212,7 @@
 }
 
 .rating-slider input[type=range]::-moz-range-track {
-  height: 32px;
+  height: var(--b-track-height);
   background: transparent;
   border: 0;
 }
@@ -256,39 +241,6 @@
   margin-top: 10px;
 }
 
-.rating-slider .bacon-footer {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  border-top: 1px solid var(--b-line);
-  margin-top: 21px;
-  padding-top: 18px;
-  font-size: 11px;
-  color: var(--b-muted);
-  min-height: 35px;
-}
-
-.rating-slider .bacon-status-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--b-muted);
-}
-
-.rating-slider .bacon-rating[data-chosen=true] .bacon-status-dot {
-  background: var(--b-rust);
-}
-
-.rating-slider .bacon-cooking {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  z-index: 5;
-}
-
 .rating-slider .bacon-plate {
   grid-area: 1 / 1;
   position: relative;
@@ -299,7 +251,19 @@
   border: 1px solid var(--b-plate-rim);
   box-shadow: inset 0 0 0 8px var(--b-paper),inset 0 0 0 9px var(--b-plate-rim),inset 0 -12px 30px #dfc9a728,0 14px 28px #6b442516;
   transform: rotate(-8deg);
-  transition: box-shadow .25s;
+}
+
+.rating-slider .bacon-plate::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  border: 2px solid #d99b43;
+  box-shadow:
+    inset 0 0 0 1px #fff1c6,
+    0 0 5px 1px #ffc66be0,
+    0 0 18px 4px #e9a34682;
+  opacity: var(--b-rim-light);
 }
 
 .rating-slider .bacon-plate:after {
@@ -309,10 +273,6 @@
   border-radius: 50%;
   border: 1px solid var(--b-plate-rim);
   opacity: .5;
-}
-
-.rating-slider .bacon-rating[data-perfect=true] .bacon-plate {
-  box-shadow: inset 0 0 0 8px var(--b-paper),inset 0 0 0 9px var(--b-plate-rim),0 0 36px #d8873433,0 14px 28px #6b44251a;
 }
 
 .rating-slider .bacon-rating[data-perfect=true] output {

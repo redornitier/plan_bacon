@@ -1,44 +1,65 @@
 import { charLength, cleanName, filterAndSort, MAX_PHOTO_BYTES, normalizeName, sortOpinions } from '../shared/domain';
-import type { Config, Dish, Opinion, Profile, Restaurant, RestaurantSummary } from '../shared/domain';
+import type { Config, Dish, Opinion, Profile, ProfileLikes, PublicProfile, Restaurant, RestaurantSummary } from '../shared/domain';
+import { serviceDate } from '../shared/menu';
 import type { Env } from './env';
 import { HttpError } from './errors';
+import { accountRoute, checkAuthor, currentMember, requireMember } from './accounts';
+import { avatarUrlColumn, portraitUrlColumn, readAvatar, saveAvatar } from './avatars';
 import { processPhoto } from './photos';
+import { readMenu, writeMenu } from './menu';
+import { groupScope } from './group';
+import { adminRoute } from './admin';
 
 const json = (data: unknown, status = 200) => Response.json(data, { status, headers: {
   'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
 } });
 
-const summary = `SELECT d.*,
+const summary = `SELECT d.*, r.nombre restaurante_nombre, r.archivado restaurante_archivado,
+  (SELECT m.fecha FROM menu_platos m WHERE m.plato_id=d.id AND m.fecha=? LIMIT 1) menu_fecha,
   (SELECT AVG(o.valoracion) FROM opiniones o WHERE o.plato_id = d.id) media,
   (SELECT COUNT(*) FROM opiniones o WHERE o.plato_id = d.id) total,
-  (SELECT o.foto_clave FROM opiniones o WHERE o.plato_id = d.id ORDER BY o.creada_en DESC, o.id DESC LIMIT 1) foto_clave
-  FROM platos d`;
+  latest.foto_clave, latest.creada_en ultima_publicacion, latest.id ultima_opinion_id
+  FROM platos d JOIN restaurantes r ON r.id = d.restaurante_id
+  LEFT JOIN opiniones latest ON latest.id = (SELECT o.id FROM opiniones o
+    WHERE o.plato_id = d.id ORDER BY o.creada_en DESC, o.id DESC LIMIT 1)`;
 
-// The existing restaurant anchors the group, and remains the legacy API default.
-// No rows need moving: dishes already belong to a restaurant in the schema.
-const groupScope = '(SELECT grupo_id FROM restaurantes WHERE id = ?)';
+async function catalogResponse(env: Env, url: URL, scope: string, id: string, defaultSort: string) {
+  const { results } = await env.DB.prepare(`SELECT dish.*,
+    (SELECT json_group_array(a.nombre) FROM platos_alias a
+      WHERE a.restaurante_id=dish.restaurante_id AND a.plato_id=dish.id) AS alias_json
+    FROM (${summary} WHERE ${scope}) dish`).bind(serviceDate(), id).all<Dish & { alias_json: string }>();
+  const dishes = results.map(({ alias_json, ...dish }) => ({ ...dish, aliases: JSON.parse(alias_json) as string[] }));
+  return json({ platos: filterAndSort(dishes, url.searchParams.get('q') ?? '', url.searchParams.get('sort') ?? defaultSort) });
+}
+
 async function getRestaurant(env: Env, id: string) {
-  const restaurant = await env.DB.prepare(`SELECT id, nombre FROM restaurantes WHERE id = ? AND grupo_id = ${groupScope}`)
+  const restaurant = await env.DB.prepare(`SELECT id, nombre, archivado FROM restaurantes WHERE id = ? AND grupo_id = ${groupScope}`)
     .bind(id, env.RESTAURANT_ID).first<Restaurant>();
   if (!restaurant) throw new HttpError(404, 'No encontramos este restaurante. Vuelve a la lista.');
   return restaurant;
 }
 async function getDish(env: Env, id: string) {
-  const dish = await env.DB.prepare(`${summary} WHERE d.id = ? AND d.restaurante_id IN
-    (SELECT id FROM restaurantes WHERE grupo_id = ${groupScope})`).bind(id, env.RESTAURANT_ID).first<Dish>();
+  const dish = await env.DB.prepare(`${summary} WHERE d.id = ? AND r.grupo_id = ${groupScope}`).bind(serviceDate(), id, env.RESTAURANT_ID).first<Dish>();
   if (!dish) throw new HttpError(404, 'No encontramos este plato. Vuelve a la lista.');
   return dish;
 }
-async function requireProfile(env: Env, profile: unknown, restaurantId: string) {
-  if (typeof profile !== 'string' || !await env.DB.prepare(`SELECT p.id FROM perfiles p
-    JOIN restaurantes r ON r.grupo_id = p.grupo_id WHERE p.id = ? AND r.id = ?`)
-    .bind(profile, restaurantId).first()) throw new HttpError(400, 'Elige un perfil del grupo para continuar.');
-  return profile;
-}
 
+async function publicProfile(env: Env, id: string, viewerId: string | null): Promise<PublicProfile> {
+  // Historical reviews can keep an author signature after its account is removed.
+  // Only real accounts have a social page, including deactivated accounts.
+  const row = await env.DB.prepare(`SELECT p.id, p.nombre_visible, ${avatarUrlColumn}, ${portraitUrlColumn},
+    EXISTS (SELECT 1 FROM me_gusta_perfil m WHERE m.destinatario_id=p.id AND m.autor_id=?) AS me_gusta
+    FROM perfiles p JOIN accesos a ON a.perfil_id=p.id LEFT JOIN fotos_perfil f ON f.perfil_id=p.id
+    LEFT JOIN fotos_perfil_grandes g ON g.version=f.version
+    WHERE p.id=? AND p.grupo_id=${groupScope}`)
+    .bind(viewerId, id, env.RESTAURANT_ID).first<Profile & { foto_url: string | null; me_gusta: number }>();
+  if (!row) throw new HttpError(404, 'No encontramos ese perfil.');
+  const { me_gusta, foto_url, ...perfil } = row;
+  return { perfil: foto_url ? { ...perfil, foto_url } : perfil, me_gusta: Boolean(me_gusta) };
+}
 /** Limit the actual stream too, including when Content-Length is absent or false. */
-async function boundedBody(request: Request, max: number) {
-  if (Number(request.headers.get('content-length')) > max) throw new HttpError(413, 'El archivo es demasiado grande. El máximo es 10 MB.');
+async function boundedBody(request: Request, max: number, tooLarge = 'El archivo es demasiado grande. El máximo es 10 MB.') {
+  if (Number(request.headers.get('content-length')) > max) throw new HttpError(413, tooLarge);
   const reader = request.body?.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -47,11 +68,25 @@ async function boundedBody(request: Request, max: number) {
       const { done, value } = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > max) { await reader.cancel(); throw new HttpError(413, 'El archivo es demasiado grande. El máximo es 10 MB.'); }
+      if (size > max) { await reader.cancel(); throw new HttpError(413, tooLarge); }
       chunks.push(value);
     }
   }
   return new Response(new Blob(chunks.map(chunk => new Uint8Array(chunk))), { headers: request.headers });
+}
+
+async function readAccountJson(request: Request) {
+  if (request.headers.get('content-type')?.split(';')[0] !== 'application/json') throw new HttpError(415, 'Se esperaba JSON.');
+  const small = await boundedBody(request, 4096);
+  const data = await small.json().catch(() => null);
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new HttpError(400, 'Datos no válidos.');
+  return data as Record<string, unknown>;
+}
+
+async function readPhotoForm(request: Request) {
+  const body = await boundedBody(request, MAX_PHOTO_BYTES + 64 * 1024);
+  try { return await body.formData(); }
+  catch { throw new HttpError(400, 'No se pudo leer el formulario.'); }
 }
 
 async function route(request: Request, env: Env): Promise<Response> {
@@ -61,52 +96,118 @@ async function route(request: Request, env: Env): Promise<Response> {
     const origin = request.headers.get('origin');
     if (origin && origin !== url.origin) throw new HttpError(403, 'Abre Plan Bacon para guardar cambios.');
   }
+  if (path === '/api/sesion' || path === '/api/mi-perfil/pin' || path === '/api/personas' || path.startsWith('/api/personas/')) {
+    return accountRoute(request, env, path, () => readAccountJson(request));
+  }
+  if (path.startsWith('/api/admin/')) return adminRoute(request, env, path, () => readAccountJson(request));
+  if (path === '/api/mi-perfil/me-gusta' && request.method === 'GET') {
+    const owner = await requireMember(request, env);
+    const { results: personas } = await env.DB.prepare(`SELECT p.id, p.nombre_visible
+      FROM me_gusta_perfil m JOIN perfiles p ON p.id=m.autor_id
+      WHERE m.destinatario_id=? AND p.grupo_id=${groupScope}
+      ORDER BY p.nombre_visible COLLATE NOCASE, p.id`)
+      .bind(owner.id, env.RESTAURANT_ID).all<Pick<Profile, 'id' | 'nombre_visible'>>();
+    return json({ perfil_id: owner.id, personas } satisfies ProfileLikes);
+  }
+  const profileRoute = path.match(/^\/api\/perfiles\/([\w-]+)(\/me-gusta)?$/);
+  if (profileRoute && !profileRoute[2] && request.method === 'GET') {
+    const viewer = await currentMember(request, env);
+    return json(await publicProfile(env, profileRoute[1], viewer?.id ?? null));
+  }
+  if (profileRoute?.[2] && (request.method === 'PUT' || request.method === 'DELETE')) {
+    const viewer = await requireMember(request, env);
+    const body = await readAccountJson(request);
+    if (typeof body.perfil_id !== 'string') throw new HttpError(400, 'Falta el perfil de la sesión.');
+    const actor = checkAuthor(body.perfil_id, viewer);
+    const recipient = profileRoute[1];
+    if (recipient === actor) throw new HttpError(400, 'Elige el perfil de otra persona.');
+    await publicProfile(env, recipient, actor);
+    const liked = request.method === 'PUT';
+    const statement = liked
+      ? 'INSERT INTO me_gusta_perfil(destinatario_id,autor_id) VALUES (?,?) ON CONFLICT(destinatario_id,autor_id) DO NOTHING'
+      : 'DELETE FROM me_gusta_perfil WHERE destinatario_id=? AND autor_id=?';
+    await env.DB.prepare(statement).bind(recipient, actor).run();
+    return json({ me_gusta: liked });
+  }
+  if (path === '/api/mi-perfil/foto' && (request.method === 'PUT' || request.method === 'DELETE')) {
+    const member = await requireMember(request, env);
+    if (request.method === 'DELETE') {
+      const body = await readAccountJson(request);
+      const id = checkAuthor(body.perfil_id, member);
+      await env.DB.prepare('DELETE FROM fotos_perfil WHERE perfil_id = ?').bind(id).run();
+      return json({ avatar_url: null });
+    }
+    const form = await readPhotoForm(request);
+    const id = checkAuthor(form.get('perfil_id'), member);
+    const file = form.get('foto');
+    if (!(file instanceof File)) throw new HttpError(400, 'Elige una foto para tu perfil.');
+    return json({ avatar_url: await saveAvatar(env, id, file) });
+  }
   if (path === '/api/config' && request.method === 'GET') {
-    const restaurante = await env.DB.prepare('SELECT id, nombre FROM restaurantes WHERE id = ?').bind(env.RESTAURANT_ID).first<Restaurant>();
-    if (!restaurante) throw new HttpError(503, 'Falta preparar el restaurante. Ejecuta la carga inicial.');
     const { results: perfiles } = await env.DB.prepare(`SELECT p.id, p.nombre_visible FROM perfiles p
-      JOIN restaurantes r ON p.grupo_id = r.grupo_id WHERE r.id = ? ORDER BY p.rowid`).bind(env.RESTAURANT_ID).all<Profile>();
-    const { results: restaurantes } = await env.DB.prepare(`SELECT id, nombre FROM restaurantes WHERE grupo_id = ${groupScope}`)
+      JOIN accesos a ON a.perfil_id=p.id AND a.activo=1 WHERE p.grupo_id = ${groupScope} ORDER BY p.rowid`).bind(env.RESTAURANT_ID).all<Profile>();
+    const { results: restaurantes } = await env.DB.prepare(`SELECT id, nombre FROM restaurantes WHERE archivado=0 AND grupo_id = ${groupScope}`)
       .bind(env.RESTAURANT_ID).all<Restaurant>();
     restaurantes.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
-    return json({ restaurante, restaurantes, perfiles } satisfies Config);
+    const restaurante = restaurantes.find(r => r.id === env.RESTAURANT_ID) ?? null;
+    return json({ restaurante, restaurantes, perfiles, sesion: await currentMember(request, env) } satisfies Config);
+  }
+  if (path === '/api/catalogo' && request.method === 'GET') {
+    return catalogResponse(env, url, `d.archivado=0 AND r.archivado=0 AND r.grupo_id = ${groupScope}`, env.RESTAURANT_ID, 'recent');
   }
   if (path === '/api/restaurantes' && request.method === 'GET') {
     const { results } = await env.DB.prepare(`SELECT r.id, r.nombre,
-      (SELECT COUNT(*) FROM platos d WHERE d.restaurante_id = r.id) total_platos,
+      (SELECT COUNT(*) FROM platos d WHERE d.restaurante_id = r.id AND d.archivado=0) total_platos,
       (SELECT o.foto_clave FROM opiniones o JOIN platos d ON d.id = o.plato_id
-        WHERE d.restaurante_id = r.id ORDER BY o.creada_en DESC, o.id DESC LIMIT 1) foto_clave
-      FROM restaurantes r WHERE r.grupo_id = ${groupScope}`).bind(env.RESTAURANT_ID).all<RestaurantSummary>();
+        WHERE d.restaurante_id = r.id AND d.archivado=0 ORDER BY o.creada_en DESC, o.id DESC LIMIT 1) foto_clave
+      FROM restaurantes r WHERE r.archivado=0 AND r.grupo_id = ${groupScope}`).bind(env.RESTAURANT_ID).all<RestaurantSummary>();
     results.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
     return json({ restaurantes: results });
   }
   const restaurantMatch = path.match(/^\/api\/restaurantes\/([\w-]+)$/);
   if (restaurantMatch && request.method === 'GET') return json({ restaurante: await getRestaurant(env, restaurantMatch[1]) });
+  const menuMatch = path.match(/^\/api\/restaurantes\/([\w-]+)\/menu$/);
+  if (menuMatch && ['GET', 'PUT', 'DELETE'].includes(request.method)) {
+    const restaurant = await getRestaurant(env, menuMatch[1]);
+    if (restaurant.archivado) throw new HttpError(409, 'Este restaurante está archivado.');
+    if (request.method === 'GET') return json(await readMenu(env.DB, restaurant.id));
+    const member = await requireMember(request, env);
+    if (request.headers.get('content-type')?.split(';')[0] !== 'application/json') throw new HttpError(415, 'Se esperaba JSON.');
+    const body = await (await boundedBody(request, 64 * 1024, 'El menú es demasiado largo. Revisa los nombres de los platos.')).json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'Datos de menú no válidos.');
+    const input = body as Record<string, unknown>;
+    const action = request.method === 'DELETE' ? 'withdraw' : 'publish';
+    return json(await writeMenu(env.DB, restaurant.id, checkAuthor(input.perfil_id, member), input, action));
+  }
   const catalogMatch = path.match(/^\/api\/restaurantes\/([\w-]+)\/platos$/);
   const catalogPath = path === '/api/platos' || !!catalogMatch;
   const restaurantId = catalogMatch?.[1] ?? env.RESTAURANT_ID;
   if (catalogPath && request.method === 'GET') {
     await getRestaurant(env, restaurantId);
-    const { results } = await env.DB.prepare(`${summary} WHERE d.restaurante_id = ?`).bind(restaurantId).all<Dish>();
-    return json({ platos: filterAndSort(results, url.searchParams.get('q') ?? '', url.searchParams.get('sort') ?? 'name') });
+    const scope = url.searchParams.get('historial') === '1'
+      ? 'd.restaurante_id = ?'
+      : 'd.restaurante_id = ? AND d.archivado=0 AND r.archivado=0';
+    return catalogResponse(env, url, scope, restaurantId, 'name');
   }
   if (catalogPath && request.method === 'POST') {
-    await getRestaurant(env, restaurantId);
+    if ((await getRestaurant(env, restaurantId)).archivado) throw new HttpError(409, 'Este restaurante está archivado.');
+    const member = await requireMember(request, env);
     let body: { nombre?: unknown; perfil_id?: unknown };
     try { body = await (await boundedBody(request, 4096)).json(); }
     catch (e) { if (e instanceof HttpError) throw e; throw new HttpError(400, 'Datos de plato no válidos.'); }
     if (!body || typeof body.nombre !== 'string') throw new HttpError(400, 'Escribe el nombre del plato.');
     const nombre = cleanName(body.nombre);
     if (charLength(nombre) < 1 || charLength(nombre) > 80) throw new HttpError(400, 'El nombre debe tener entre 1 y 80 caracteres.');
-    const profile = await requireProfile(env, body.perfil_id, restaurantId);
+    const profile = checkAuthor(body.perfil_id, member);
     const normalized = normalizeName(nombre);
     const id = crypto.randomUUID();
     try {
       await env.DB.prepare('INSERT INTO platos(id, restaurante_id, nombre, nombre_normalizado, creado_por) VALUES (?, ?, ?, ?, ?)')
         .bind(id, restaurantId, nombre, normalized, profile).run();
     } catch (e) {
-      const existing = await env.DB.prepare('SELECT id, nombre FROM platos WHERE restaurante_id = ? AND nombre_normalizado = ?')
-        .bind(restaurantId, normalized).first();
+      const existing = await env.DB.prepare(`SELECT id, nombre FROM platos WHERE restaurante_id=? AND nombre_normalizado=?
+        UNION ALL SELECT d.id, d.nombre FROM platos_alias a JOIN platos d ON d.id=a.plato_id
+          WHERE a.restaurante_id=? AND a.nombre_normalizado=? LIMIT 1`).bind(restaurantId, normalized, restaurantId, normalized).first();
       if (existing) throw new HttpError(409, 'Este plato ya está en nuestra mesa.', { plato: existing });
       throw e;
     }
@@ -115,23 +216,25 @@ async function route(request: Request, env: Env): Promise<Response> {
   const detailMatch = path.match(/^\/api\/platos\/([\w-]+)$/);
   if (detailMatch && request.method === 'GET') {
     const plato = await getDish(env, detailMatch[1]);
-    const { results: opiniones } = await env.DB.prepare(`SELECT o.*, p.nombre_visible FROM opiniones o
-      JOIN perfiles p ON p.id = o.perfil_id WHERE o.plato_id = ? ORDER BY o.creada_en DESC, o.id DESC`)
-      .bind(plato.id).all<Opinion>();
+    const { results } = await env.DB.prepare(`SELECT o.id, o.plato_id, o.perfil_id, o.foto_clave, o.valoracion, o.comentario, o.creada_en, o.actualizada_en, p.nombre_visible, ${avatarUrlColumn},
+      EXISTS (SELECT 1 FROM accesos a WHERE a.perfil_id=p.id) AS tiene_cuenta FROM opiniones o
+      JOIN perfiles p ON p.id = o.perfil_id LEFT JOIN fotos_perfil f ON f.perfil_id = p.id
+      WHERE o.plato_id = ? ORDER BY o.creada_en DESC, o.id DESC`)
+      .bind(plato.id).all<Opinion & { tiene_cuenta: number }>();
+    const opiniones = results.map(({ tiene_cuenta, ...opinion }) =>
+      tiene_cuenta ? opinion : { ...opinion, perfil_disponible: false });
     return json({ restaurante: await getRestaurant(env, plato.restaurante_id), plato, opiniones: sortOpinions(opiniones, url.searchParams.get('sort') ?? 'date') });
   }
   const reviewMatch = path.match(/^\/api\/platos\/([\w-]+)\/opiniones(?:\/([1-9]\d*))?$/);
   if (reviewMatch && ((request.method === 'POST' && !reviewMatch[2]) || (request.method === 'PUT' && reviewMatch[2]))) {
     const dish = await getDish(env, reviewMatch[1]);
-    let form: FormData;
-    try { form = await (await boundedBody(request, MAX_PHOTO_BYTES + 64 * 1024)).formData(); }
-    catch (e) { if (e instanceof HttpError) throw e; throw new HttpError(400, 'No se pudo leer el formulario.'); }
-    const profile = await requireProfile(env, form.get('perfil_id'), dish.restaurante_id);
+    if (dish.archivado || dish.restaurante_archivado) throw new HttpError(409, 'Este plato está archivado. Puedes consultar sus opiniones.');
+    const member = await requireMember(request, env);
+    const form = await readPhotoForm(request);
+    const profile = checkAuthor(form.get('perfil_id'), member);
     const rating = form.get('valoracion');
     if (typeof rating !== 'string' || !/^\d{1,3}$/.test(rating) || +rating < 1 || +rating > 100)
       throw new HttpError(400, 'Elige una puntuación entera entre 1 y 100.');
-    const comment = form.get('comentario') ?? '';
-    if (typeof comment !== 'string' || charLength(comment) > 500) throw new HttpError(400, 'El comentario admite hasta 500 caracteres.');
     const opinionId = reviewMatch[2];
     const previous = opinionId ? await env.DB.prepare('SELECT * FROM opiniones WHERE id = ? AND plato_id = ? AND perfil_id = ?')
       .bind(opinionId, dish.id, profile).first<Opinion>() : null;
@@ -146,6 +249,11 @@ async function route(request: Request, env: Env): Promise<Response> {
         return json({ opinion: existing });
       }
     }
+    const rawComment = form.get('comentario');
+    if (typeof rawComment !== 'string') throw new HttpError(400, 'Escribe un comentario.');
+    const comment = rawComment.trim();
+    if (!comment) throw new HttpError(400, 'Escribe un comentario.');
+    if (charLength(rawComment) > 500) throw new HttpError(400, 'El comentario admite hasta 500 caracteres.');
     const file = form.get('foto');
     if (file !== null && !(file instanceof File)) throw new HttpError(400, 'Añade una foto válida de tu ración.');
     if (!file && !previous) throw new HttpError(400, 'Añade una foto de tu ración.');
@@ -158,11 +266,11 @@ async function route(request: Request, env: Env): Promise<Response> {
         saved = await env.DB.prepare(`UPDATE opiniones SET foto_clave = COALESCE(?, foto_clave),
           valoracion = ?, comentario = ?, actualizada_en = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
           WHERE id = ? AND plato_id = ? AND perfil_id = ? RETURNING *`)
-          .bind(newKey, +rating, comment.trim() || null, previous.id, dish.id, profile).first();
+          .bind(newKey, +rating, comment, previous.id, dish.id, profile).first();
       } else {
         saved = await env.DB.prepare(`INSERT INTO opiniones(plato_id, perfil_id, foto_clave, valoracion, comentario, solicitud_id)
           VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(solicitud_id) DO NOTHING RETURNING *`)
-          .bind(dish.id, profile, newKey!, +rating, comment.trim() || null, token).first<Opinion>();
+          .bind(dish.id, profile, newKey!, +rating, comment, token).first<Opinion>();
         if (!saved) {
           saved = await env.DB.prepare('SELECT * FROM opiniones WHERE solicitud_id = ? AND plato_id = ? AND perfil_id = ?')
             .bind(token, dish.id, profile).first<Opinion>();
@@ -171,13 +279,19 @@ async function route(request: Request, env: Env): Promise<Response> {
       }
       return json({ opinion: saved });
     } catch (error) {
-      if (error instanceof HttpError) throw error;
+      if (error instanceof HttpError || String(error).includes('catalogo_archivado')) throw error;
       console.error('opinion_save_failed', String(error));
       throw new HttpError(503, 'No se pudo confirmar el guardado. Tu puntuación y comentario siguen aquí. Reintenta para confirmarlo.');
     }
   }
+  const avatar = path.match(/^\/media\/perfiles\/([0-9a-f-]{36})(\/grande)?\.jpg$/);
+  if (avatar && ['GET', 'HEAD'].includes(request.method)) return readAvatar(request, env, avatar[1], !!avatar[2]);
   const media = path.match(/^\/media\/([0-9a-f-]{36})\/(full|thumb)\.jpg$/);
   if (media && ['GET', 'HEAD'].includes(request.method)) {
+    const linked = await env.DB.prepare(`SELECT 1 FROM opiniones o JOIN platos d ON d.id=o.plato_id
+      JOIN restaurantes r ON r.id=d.restaurante_id WHERE o.foto_clave=? AND r.grupo_id=${groupScope} LIMIT 1`)
+      .bind(media[1], env.RESTAURANT_ID).first();
+    if (!linked) throw new HttpError(404, 'No encontramos la foto.');
     const object = await env.PHOTOS.get(`${media[1]}/${media[2]}.jpg`);
     if (!object) throw new HttpError(404, 'No encontramos la foto.');
     const headers = new Headers({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=31536000, immutable',
@@ -194,6 +308,7 @@ export default {
     try { return await route(request, env); }
     catch (error) {
       if (error instanceof HttpError) return json({ error: error.message, ...error.extra }, error.status);
+      if (String(error).includes('catalogo_archivado')) return json({ error: 'El plato o el restaurante está archivado. Revisa el catálogo antes de guardar.' }, 409);
       console.error('request_failed', String(error));
       return json({ error: 'No se pudo completar la operación. Vuelve a intentarlo.' }, 503);
     }

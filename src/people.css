@@ -1,0 +1,14 @@
+.admin-people .people-list { overflow-wrap: anywhere; }
+.admin-people .person-actions summary {
+  width: fit-content;
+  min-height: 44px;
+  padding-block: 12px;
+  color: var(--rust);
+  font-weight: 600;
+  cursor: pointer;
+}
+.admin-people .person-actions summary:focus-visible { outline: 3px solid var(--rust); outline-offset: 2px; }
+.admin-people .person-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+.admin-people .person-buttons .text-button { margin: 0; }
+.admin-people .account-confirm h3 { margin: 0; }
+.admin-people .account-confirm p { margin: 0; }

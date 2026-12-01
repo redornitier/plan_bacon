@@ -1,0 +1,46 @@
+.review-author-link {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+  text-decoration: underline;
+  text-decoration-color: var(--rust);
+  text-underline-offset: 3px;
+}
+
+.review-author-link:hover { color: var(--rust); }
+.social-profile-details { display: grid; justify-items: center; gap: 18px; text-align: center; }
+.social-profile-details > .avatar {
+  width: min(74vw, 264px);
+  height: auto;
+  aspect-ratio: 1;
+  border: 2px solid var(--ink);
+  box-shadow: 3px 3px var(--ink);
+  font-size: clamp(72px, 21vw, 112px);
+}
+.social-profile-details > h1 { max-width: 100%; overflow-wrap: anywhere; }
+.social-like {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 46px;
+  padding: 10px 20px;
+  border: 1.5px solid var(--ink);
+  border-radius: 5px;
+  box-shadow: 2px 2px var(--ink);
+  background: #fffaf1;
+  color: var(--rust);
+  font-size: 16px;
+  font-weight: 700;
+}
+.social-like[aria-pressed="true"] { background: var(--rust); color: #fffaf1; }
+.social-like:disabled { cursor: wait; }
+.social-like-hint { color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
+.received-likes { margin: 0 0 24px; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
+.received-likes .social-like-hint { margin: 6px 0; }
+.received-likes .text-button { min-height: 44px; }
+.profile-likers { margin: 4px 0 0; padding-left: 1.4rem; }
+.profile-likers li { padding: 4px 0; overflow-wrap: anywhere; }

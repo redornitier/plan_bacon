@@ -1,6 +1,6 @@
 # Plan Bacon
 
-MVP v0.11 para las mesas de **Plan Bacon**, con varios restaurantes y **El Volante** como restaurante inicial. React, TypeScript y Vite en un Worker de Cloudflare; D1 para los datos y R2 Standard para las fotos. Código, migraciones, carga inicial y herramientas de mantenimiento incluidos. **Publicado en [plan-bacon.plan-bacon.workers.dev](https://plan-bacon.plan-bacon.workers.dev)** (11 de noviembre de 2026).
+Plan Bacon v0.12 permite consultar y valorar platos de varios restaurantes y añadir el menú del día manualmente. La web usa React, TypeScript y Vite en un Worker de Cloudflare, con D1 para los datos y R2 Standard para las fotos. **[Abrir Plan Bacon](https://plan-bacon.plan-bacon.workers.dev)**
 
 ## Continuar desde GitHub u otro ordenador
 
@@ -20,7 +20,7 @@ pnpm setup
 pnpm dev
 ```
 
-Abrir <http://127.0.0.1:5173>. El selector incluye Alexandre, Manoel, Jorge y Gabriel. Después de elegir perfil aparece la lista de restaurantes, inicialmente solo El Volante, cuyo catálogo local empieza vacío. La selección de perfil se recuerda en la pestaña mediante `sessionStorage`, también al recargar. «Cambiar perfil» vuelve a consultar los perfiles configurados y al elegir uno regresa a la lista de restaurantes.
+Abrir <http://127.0.0.1:5173>. El catálogo, los platos, las valoraciones y las fotos se pueden consultar directamente. Para añadir un plato o publicar una opinión, elige tu perfil e introduce tu PIN. Después de entrar se abre la acción que pediste. La opción «Recordarme» conserva la sesión durante 90 días. En un dispositivo compartido, desmárcala o usa «Cerrar sesión» en el menú de tu avatar.
 
 `pnpm setup` aplica las migraciones de `migrations/` y `scripts/seed.sql`. La migración `0002_multiple_opinions.sql` conserva las opiniones anteriores y elimina el límite de una opinión por perfil y plato. La carga inicial se puede repetir: no borra ni sustituye los datos existentes. El grupo es `plan-bacon`, el restaurante `el-volante`. Los platos y las opiniones no forman parte de la carga inicial.
 
@@ -48,18 +48,26 @@ Para comprobar la compilación servida, parar `pnpm dev` y ejecutar `pnpm previe
 
 ## Qué incluye
 
-- Perfiles sin autenticación; cualquiera con acceso a la web puede elegir cualquiera y editar su opinión. No se presenta el selector como una protección de identidad.
-- Recorrido perfil → restaurantes → platos. Todos los perfiles del grupo comparten los restaurantes; cada local tiene catálogo, sugerencias y altas propios. Los filtros y el orden se conservan por restaurante durante la sesión de la página. La portada usa la foto de la última opinión publicada en ese local, o un plato decorativo si todavía no hay fotos.
-- Catálogo, búsqueda sin mayúsculas ni acentos de vocales, orden español A–Z y por media; los empates van por nombre y los no valorados al final. El filtro se conserva al ordenar y al volver de una ficha.
-- Catálogo con dos tarjetas por fila en móvil y tres desde 760 px, foto cuadrada protagonista, nombres completos y nota sin sufijo visual. Los platos con media de 90 o más llevan «De lo mejor» y un acento dorado. También se puede ordenar por número de opiniones, con empates por media y nombre.
+- Menú del día por restaurante. Desde el catálogo, abre «Añadir» y elige «Menú». Escribe el primer plato o búscalo en el catálogo del restaurante, y usa «+ Añadir plato» para completar la lista. Puedes corregir o quitar cualquier plato antes de confirmar. Cuando un nombre se parece a una ficha, se puede vincular a esa ficha o crear un plato. Los borradores conservan los nombres y los vínculos en el dispositivo.
+- «Confirmar menú de hoy» guarda los nombres nuevos en el catálogo, incluso si siguen sin opiniones. Las equivalencias confirmadas se recuerdan en ese local. La etiqueta «En el menú de hoy» y el filtro «Solo menú de hoy» usan la fecha de Madrid. Al corregir el menú o cambiar de día, los platos conservan su ficha y sus valoraciones.
+- Perfiles con PIN de tres cifras que cada persona puede cambiar en **Mi perfil**. El servidor identifica al autor mediante una cookie HttpOnly y comprueba que cada edición corresponde a una opinión propia.
+- Portada de platos de todo el grupo. Cada tarjeta muestra el restaurante, la foto de la última opinión, la media y el número de opiniones. La búsqueda por nombre conserva la ñ e ignora las tildes de las vocales. El selector de restaurante incluye los locales que todavía están vacíos.
+- El orden inicial sigue la fecha de la última opinión publicada. Si dos publicaciones coinciden en el tiempo, su ID decide el orden. Los platos sin opiniones quedan al final por nombre. La búsqueda y el orden se conservan al filtrar por restaurante y al volver de una ficha.
+- «Añadir plato» pide primero el nombre y después un restaurante. Desde un catálogo filtrado, el local aparece seleccionado y se puede cambiar. Las coincidencias se buscan solo en el restaurante elegido.
+- El catálogo muestra dos tarjetas por fila en móvil, tres desde 760 px y cuatro desde 1060 px. El buscador y «Solo menú de hoy» están a la vista. «Filtros» reúne el restaurante y el orden. Las tarjetas muestran la foto cuadrada, el nombre completo y la nota sin sufijo visual. Los platos con media de 90 o más llevan «De lo mejor» y un acento dorado. También se puede ordenar por número de opiniones, con empates por media y nombre.
 - Alta con sugerencias y resolución de altas simultáneas: un conflicto devuelve HTTP 409 y la ficha existente.
-- Varias opiniones por perfil y plato, cada una con foto obligatoria, deslizador 1–100 con selección explícita, comentario opcional de hasta 500 caracteres, edición y reintento.
+- Varias opiniones por perfil y plato, cada una con foto, puntuación explícita de 1 a 100 y comentario obligatorios. El comentario admite hasta 500 caracteres. Se puede editar y reintentar el envío.
 - Formulario dedicado en `#/platos/ID/valorar` y edición en `#/platos/ID/opiniones/ID/editar`. Al crear un plato se abre directamente su primera valoración. Borradores locales por plato, perfil y opinión: nota, comentario, archivo completo de foto y clave de envío. Se pueden continuar o descartar con confirmación desde la ficha.
-- Slider protagonista con plato, salsa, vapor y brasas; cinco repertorios de frases aleatorias que se mantienen durante cada gesto. Teclado, movimiento reducido y alternativa sin efectos gráficos. Una nueva opinión sigue empezando sin nota elegida.
+- El slider tiene una pista de 32 px con esmalte de pimentón y un reflejo breve al soltarlo. El borde dorado del plato gana brillo con cada punto. Admite teclado y movimiento reducido, y mantiene el repertorio de frases durante cada gesto. Una nueva opinión empieza sin nota elegida.
 - Fichas con selector de orden por fecha de publicación (más recientes primero, por defecto) o puntuación (mayor primero, con empates por fecha); una edición cambia `actualizada_en` y conserva `creada_en`. El identificador incremental resuelve publicaciones en el mismo milisegundo. La miniatura corresponde a la última opinión publicada, aunque se edite una anterior.
+- La ficha abre en «Fotos y lista»: fotos agrupadas y valoraciones completas en una columna de lectura. «Tarjetas» reúne cada foto con su valoración. Cambiar de vista conserva el orden elegido. La cabecera compacta reúne la media, el total y «Añadir valoración».
 - Estados de catálogo vacío, búsqueda sin resultados, plato sin opiniones, carga y error. Controles de cámara y galería separados; diseño revisado a 360 px.
 
 ## Arquitectura y fotos
+
+El menú del día se introduce manualmente. El editor admite nombres nuevos y fichas del catálogo, conserva borradores por perfil, restaurante y fecha, y solo publica al confirmar. La lectura automática de imágenes queda aplazada; el motor OCR y sus recursos ya no forman parte de la aplicación. El alcance pendiente está registrado en [el estado del proyecto](docs/ESTADO.md#pendiente-lectura-automática-de-menús).
+
+La migración `0004_menu_del_dia.sql` añade las tablas de menús, sus líneas y los nombres alternativos. Ejecutar `pnpm db:migrate` para actualizar una instalación local. Al publicar esta versión, aplicar la migración al entorno de destino antes de desplegar el Worker. La confirmación guarda los cambios juntos y comprueba la versión que abrió cada persona, para que dos ediciones simultáneas se puedan revisar.
 
 ```text
 src/             Interfaz React y llamadas a la API
@@ -77,11 +85,11 @@ El nombre normalizado conserva la `ñ`, incluso si llega como caracteres Unicode
 
 Se ha seguido el [binding oficial de Images](https://developers.cloudflare.com/images/optimization/binding/), que tiene una simulación local sin consumo remoto. Esa simulación no reproduce todas las transformaciones de producción: la orientación de fotos de cámara y la fidelidad final deben comprobarse en CA-11.
 
-Cada subida obtiene una clave aleatoria e inmutable con `full.jpg` y `thumb.jpg`. Solo cuando ambos objetos están guardados se actualiza D1. Cada nueva opinión se inserta de forma independiente. El formulario genera una clave de solicitud que conserva al reintentar: la base solo impide duplicar ese mismo envío; una nueva valoración recibe otra clave. La edición usa el ID de la opinión, el plato y el perfil activo; puede conservar o sustituir la foto y no modifica las demás opiniones del autor. Dos ediciones simultáneas de la misma opinión conservan la foto vigente si no se envía una nueva; en puntuación y comentario prevalece la última escritura confirmada. La media y el total cuentan todas las opiniones, aunque sean del mismo perfil.
+Cada subida de foto de una opinión obtiene una clave aleatoria e inmutable con `full.jpg` y `thumb.jpg`. Solo cuando ambos objetos están guardados se actualiza D1. Cada nueva opinión se inserta de forma independiente. El formulario genera una clave de solicitud que conserva al reintentar: la base solo impide duplicar ese mismo envío; una nueva valoración recibe otra clave. La edición usa el ID de la opinión, el plato y el perfil activo; puede conservar o sustituir la foto y no modifica las demás opiniones del autor. Dos ediciones simultáneas de la misma opinión conservan la foto vigente si no se envía una nueva; en puntuación y comentario prevalece la última escritura confirmada. La media y el total cuentan todas las opiniones, aunque sean del mismo perfil.
 
 No existe una transacción distribuida entre R2 y D1. Por eso **no se borran fotos durante un guardado**, tampoco cuando D1 devuelve un error: podría haberse confirmado la escritura antes de perderse la respuesta. El reintento conserva foto, puntuación y comentario mientras el formulario siga abierto. Una respuesta perdida después de confirmar D1 puede dejar ya visible la nueva opinión; reintentar confirma ese mismo envío sin duplicarlo. Si ya se confirmó, se recupera lo guardado en ese envío; para modificarlo después se utiliza «Editar mi valoración». La limpieza periódica de objetos no referenciados se describe abajo. Los borradores se guardan automáticamente en IndexedDB, incluida la foto original como Blob; sobreviven a recargas y cierres en el mismo navegador y dispositivo, mientras este conserve sus datos. La foto y los campos se confirman en una misma transacción y solo se reescribe el archivo al cambiarlo, no en cada movimiento del slider. El borrador conserva la clave de solicitud y se retira después de confirmar la publicación. Las ediciones tienen borradores propios, separados de las nuevas opiniones. Si el almacenamiento falla, se muestra el error, se ofrece reintentar y se advierte antes de salir; nunca se anuncia como guardado. No hay sincronización de borradores entre dispositivos ni garantía ante limpieza de datos, navegación privada, falta de espacio o expulsión de almacenamiento por el navegador. No se promete arranque o publicación sin conexión.
 
-Las consultas calculan las medias desde las opiniones guardadas. El catálogo completo se carga en memoria para este restaurante pequeño; no es una implementación paginada para catálogos grandes. La API usa `no-store`; las fotos inmutables usan caché larga. Las fuentes web tienen alternativas locales si Google Fonts no está disponible.
+Las consultas calculan las medias desde las opiniones guardadas. El cliente carga el catálogo completo del grupo y aplica la búsqueda, el filtro y el orden en memoria. La API usa `no-store`; las fotos inmutables usan caché larga. Las fuentes web tienen alternativas locales si Google Fonts no está disponible.
 
 ## Publicar y mantener la web existente
 
@@ -111,6 +119,7 @@ Estos pasos quedan documentados para repetir el despliegue o recuperarlo. En est
    ```sh
    pnpm exec wrangler d1 migrations apply DB --remote --config wrangler.production.json
    pnpm exec wrangler d1 execute DB --remote --config wrangler.production.json --file scripts/seed.sql
+   pnpm accesos --remote
    ```
 
    No copiar `.wrangler/state`, las pruebas ni `test-output` a producción. Los flags `remote: false` del archivo controlan la emulación de desarrollo, no anulan los comandos explícitos `--remote` ni los recursos vinculados al desplegar.
@@ -137,17 +146,29 @@ Ejemplo de presupuesto de uso, no medición de tráfico real: 4 personas × 8 co
 
 En la documentación consultada el 10 de noviembre de 2026, [R2 Standard](https://developers.cloudflare.com/r2/pricing/) incluye 10 GB-mes, un millón de operaciones A y diez millones B; [D1 Free](https://developers.cloudflare.com/d1/platform/pricing/) incluye cinco millones de filas leídas y 100.000 escritas al día; [Images Free](https://developers.cloudflare.com/images/pricing/) anuncia 5.000 transformaciones únicas al mes. Son cupos compartidos por la cuenta, no una garantía de coste cero. La guía de subida de Images aún menciona una suscripción Paid como prerrequisito: **confirmar la habilitación real del binding en la cuenta antes de publicar**. El código no activa suscripciones. La limpieza evita acumular indefinidamente las fotos sustituidas.
 
+## Administrar la mesa
+
+El panel se abre desde el menú del avatar o desde **Mi perfil → Administrar la mesa**. El servidor comprueba los permisos para cada operación.
+
+- **Personas.** Archivar cierra las sesiones y conserva el nombre y las aportaciones. Restaurar entrega un PIN nuevo. Al eliminar una persona desaparecen su acceso y su foto de perfil. Sus platos y opiniones se conservan con la firma «Persona eliminada».
+- **Platos.** Se puede corregir el nombre, archivar, restaurar, eliminar o unir dos fichas del mismo restaurante. La fusión conserva las opiniones, fotos, nombres alternativos y apariciones en los menús. El borrado definitivo muestra el recuento de opiniones que se eliminarán.
+- **Restaurantes.** Se pueden añadir, renombrar, archivar, restaurar o eliminar. Al archivar un local se conserva su historial y se cierran las nuevas aportaciones. Al restaurarlo, los platos archivados individualmente siguen archivados. El borrado definitivo incluye sus platos, opiniones y menús.
+
+En instalaciones existentes, aplicar las migraciones 0006 y 0007 antes de desplegar el panel. La limpieza de objetos de fotos sin referencias sigue el procedimiento de mantenimiento de R2.
+
+El panel está publicado en Plan Bacon desde el 25 de noviembre de 2026; las dos migraciones ya están aplicadas en producción.
+
 ## Mantenimiento fuera de la app
 
-Hacer una copia antes de modificar producción y usar explícitamente `--local` o `--remote`. La herramienta se niega a ejecutar sin uno de esos flags. El modo remoto requiere `wrangler.production.json` y las credenciales de Wrangler; no hay endpoints de administración.
+Hacer una copia antes de modificar producción y usar explícitamente `--local` o `--remote`. La herramienta se niega a ejecutar sin uno de esos flags. El modo remoto requiere `wrangler.production.json` y las credenciales de Wrangler.
 
 ### Varios restaurantes
 
-El esquema ya asociaba cada plato a su restaurante: esta actualización **no necesita migraciones ni mover datos**. El Volante conserva sus IDs, platos, opiniones y claves de fotos. No se añaden los locales ficticios de la propuesta. `RESTAURANT_ID` sigue apuntando a `el-volante`: identifica el grupo compartido y el destino de las rutas antiguas; no se cambia al elegir otro restaurante.
+El identificador de El Volante sigue siendo el destino de las rutas antiguas. La migración 0006 conserva la asociación de la instalación con el grupo aunque el administrador elimine ese restaurante.
 
-La navegación usa `#/restaurantes/ID` y `#/restaurantes/ID/nuevo`. Los enlaces guardados `#/platos/ID` siguen funcionando y la ficha resuelve su restaurante; `#/nuevo` se mantiene como acceso antiguo al alta en El Volante. La API ofrece `GET /api/restaurantes`, `GET /api/restaurantes/ID` y `GET/POST /api/restaurantes/ID/platos`. `/api/platos` sigue limitado a El Volante por compatibilidad. Las rutas de opiniones conservan sus IDs y verifican el restaurante y el grupo antes de leer o escribir.
+El catálogo general usa `#/` y `GET /api/catalogo` para leer solo platos del grupo. El alta general usa `#/anadir-plato`. La navegación por restaurante usa `#/restaurantes/ID` y `#/restaurantes/ID/nuevo`. Los enlaces guardados `#/platos/ID` siguen funcionando y la ficha resuelve su restaurante; `#/nuevo` se mantiene como acceso antiguo al alta en El Volante. La API ofrece `GET /api/restaurantes`, `GET /api/restaurantes/ID` y `GET/POST /api/restaurantes/ID/platos`. `/api/platos` sigue limitado a El Volante por compatibilidad. Las rutas de opiniones conservan sus IDs y verifican el restaurante y el grupo antes de leer o escribir.
 
-Para incorporar un restaurante real cuando se solicite, usar mantenimiento (no hay un alta de restaurantes en la interfaz):
+También se puede añadir un restaurante mediante el procedimiento de mantenimiento.
 
 ```sh
 pnpm maintain --local add-restaurant "Nombre del restaurante"
@@ -155,17 +176,23 @@ pnpm maintain --local add-restaurant "Nombre del restaurante"
 pnpm maintain --remote add-restaurant "Nombre del restaurante"
 ```
 
-Se crea un restaurante vacío en `plan-bacon`, con un ID nuevo. El comando no es idempotente: ejecutarlo una sola vez y conservar el ID devuelto. Aparece al volver a la lista de restaurantes o recargar. No crea platos ni modifica los demás locales. `rename-dish` también funciona con platos de cualquier restaurante del grupo.
+Se crea un restaurante vacío en `plan-bacon`, con un ID nuevo. El comando no es idempotente: ejecutarlo una sola vez y conservar el ID devuelto. Aparece en el filtro y en el formulario de alta al recargar. No crea platos ni modifica los demás locales. `rename-dish` también funciona con platos de cualquier restaurante del grupo.
 
-### Añadir un perfil
+### Gestionar personas y PIN
 
-```sh
-pnpm maintain --local add-profile "Ana"
-# En producción, cuando corresponda:
-pnpm maintain --remote add-profile "Ana"
-```
+Cada persona puede abrir **su avatar → Mi perfil → Cambiar mi PIN**, introducir su PIN actual y elegir tres cifras, incluidos los ceros iniciales. Al guardarlo conserva la sesión de ese dispositivo y se cierran las demás. Quien aún tenga un PIN de seis cifras puede elegir **Tengo un PIN de 6 cifras** al entrar y sustituirlo por el nuevo en ese momento. Una sesión que ya estaba abierta también permite hacerlo desde el perfil.
 
-El ID es nuevo y se vincula a `plan-bacon`. El perfil aparece al volver a abrir el selector o recargar. No ejecutar ambos comandos si solo se quiere modificar uno de los entornos.
+En **Mi perfil** puedes subir, cambiar o quitar tu foto. Al tocar el nombre o el avatar de una valoración se abre el perfil público de su autor con la foto ampliada o su inicial. Las personas que han iniciado sesión pueden dar o retirar un «Me gusta» al perfil. Solo su titular puede consultar los nombres en **Mi perfil → Me gusta recibidos**. El perfil público muestra a cada visitante únicamente el estado de su propio corazón.
+
+Las migraciones `0005_fotos_de_perfil.sql` y `0008_me_gusta_perfil.sql` habilitan la foto y los «Me gusta» privados. D1 guarda la miniatura y, desde la versión social, una imagen de mayor resolución al subir o cambiar la foto. Los perfiles con fotos anteriores siguen usando su miniatura. Los «Me gusta» pertenecen al perfil y se conservan al cambiar la foto.
+
+Alexandre puede abrir **Mi perfil → Administrar la mesa → Personas** para añadir a alguien, cambiar su nombre, generar un PIN o archivar su acceso. La pantalla muestra el PIN recién emitido una sola vez para entregárselo a su titular en privado. Generar un nuevo PIN o desactivar una cuenta revoca las sesiones de esa persona. Sus platos, autoría y opiniones se conservan. Una cuenta desactivada se puede reactivar con un nuevo PIN.
+
+La migración 0003 añade las tablas de accesos y sesiones. `pnpm setup` prepara los cuatro perfiles iniciales en local. Para producción, después de aplicar las migraciones, `pnpm accesos --remote` prepara solo los accesos que falten. Estos comandos conservan los PIN ya asignados. Guardan el PIN inicial de cada perfil en un archivo privado independiente en `~/.config/plan-bacon/accesos/local/` o `~/.config/plan-bacon/accesos/produccion/`. Los PIN que se restablecen desde la web sustituyen al inicial. Los archivos de entrega quedan fuera del proyecto y del sitio publicado.
+
+Los nuevos archivos de entrega se llaman `<perfil>-3.txt`. Si cambiaste los PIN locales de Alexandre o Manoel, `pnpm demo` acepta sus valores actuales mediante las variables privadas `PLAN_BACON_DEMO_PIN_ALEXANDRE` y `PLAN_BACON_DEMO_PIN_MANOEL`.
+
+Los accesos usan un verificador PBKDF2 por perfil y un límite de cinco intentos por ventana de quince minutos. La cookie de sesión es Secure, HttpOnly y SameSite=Lax. Sin «Recordarme», la cookie dura la sesión del navegador y el servidor la admite durante un máximo de un día. Cerrar sesión revoca esa sesión en el servidor.
 
 ### Revisar o corregir un plato
 
@@ -184,11 +211,13 @@ No hay fusión ni borrado automático. Las coincidencias aproximadas pueden ser 
 
 1. Parar temporalmente las escrituras del equipo y exportar D1; anotar las dos fichas y las claves de foto. Revisar ambas con `inspect-dish`.
 2. Si solo es un nombre incorrecto, renombrar la ficha correcta sin mover sus opiniones.
-3. Si son realmente el mismo plato, elegir el ID a conservar y revisar todas sus opiniones. Se pueden conservar varias del mismo perfil. No borrar opiniones solo porque compartan autor; cada una puede corresponder a otra comida.
+3. Si son realmente el mismo plato del mismo restaurante, elegir el ID a conservar y revisar todas sus opiniones, nombres alternativos y apariciones en menús. Se pueden conservar varias opiniones del mismo perfil.
 4. Con ambos IDs revisados, preparar un archivo SQL de mantenimiento para mover todas las opiniones y retirar la ficha duplicada:
 
    ```sql
    UPDATE opiniones SET plato_id = 'ID_DESTINO' WHERE plato_id = 'ID_ORIGEN';
+   UPDATE menu_platos SET plato_id = 'ID_DESTINO' WHERE plato_id = 'ID_ORIGEN';
+   UPDATE platos_alias SET plato_id = 'ID_DESTINO' WHERE plato_id = 'ID_ORIGEN';
    DELETE FROM platos WHERE id = 'ID_ORIGEN';
    ```
 
@@ -203,7 +232,9 @@ pnpm exec wrangler d1 export DB --local --output backups/d1-local.sql
 pnpm exec wrangler d1 export DB --remote --config wrangler.production.json --output backups/d1-production.sql
 ```
 
-Dar nombres fechados a las copias para no sobrescribir la última buena. Para restaurar, probar primero el SQL exportado en una base nueva y vacía, sin aplicar antes la migración (la exportación ya contiene el esquema). Comparar recuentos y abrir las fichas antes de sustituir la base utilizada por el Worker. D1 tiene opciones de Time Travel según plan; comprobar su ventana en la cuenta. Una exportación de D1 **no contiene las fotos**: copiar también los objetos de R2 mediante el dashboard o una herramienta S3 autorizada, conservar sus claves y comprobar una restauración de ambos conjuntos. Para las copias locales, parar el servidor y copiar `.wrangler/state` completo.
+Dar nombres fechados a las copias para no sobrescribir la última buena. Para restaurar, probar primero el SQL exportado en una base nueva y vacía, sin aplicar antes la migración (la exportación ya contiene el esquema). Comparar recuentos y abrir las fichas antes de sustituir la base utilizada por el Worker. D1 tiene opciones de Time Travel según plan; comprobar su ventana en la cuenta. La exportación de D1 incluye las fotos de perfil y los «Me gusta» privados. Para respaldar las fotos de las opiniones, copiar también los objetos de R2 mediante el dashboard o una herramienta S3 autorizada. Conservar sus claves y comprobar una restauración de ambos conjuntos. Para las copias locales, parar el servidor y copiar `.wrangler/state` completo.
+
+Después de la migración 0006, revisar también el orden del SQL exportado. La exportación comprobada el 25 de noviembre coloca `CREATE VIEW admin_comprobacion` y `CREATE VIEW platos_archivados` después de los triggers, y la restauración directa falla porque `admin_comprobar` necesita su vista. Conservar el archivo original y, en una copia para restaurar, mover los dos bloques completos `CREATE VIEW` delante del primer `CREATE TRIGGER`, sin cambiar los datos ni las demás sentencias. Probar esa copia en una base aislada y comprobar `PRAGMA integrity_check` y `PRAGMA foreign_key_check` antes de usarla para recuperar datos.
 
 ### Fotos antiguas y subidas incompletas
 

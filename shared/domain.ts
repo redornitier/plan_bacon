@@ -13,25 +13,59 @@ export function normalizeName(value: string): string {
 export const charLength = (value: string) => Array.from(value).length;
 export const photoUrl = (key: string, thumb = false) => `/media/${key}/${thumb ? 'thumb' : 'full'}.jpg`;
 
-export interface Profile { id: string; nombre_visible: string }
-export interface Restaurant { id: string; nombre: string }
+export interface Profile { id: string; nombre_visible: string; avatar_url?: string | null }
+export interface PublicProfile { perfil: Profile & { foto_url?: string }; me_gusta: boolean }
+export interface ProfileLikes { perfil_id: string; personas: Pick<Profile, 'id' | 'nombre_visible'>[] }
+export interface Restaurant { id: string; nombre: string; archivado?: number }
 export interface RestaurantSummary extends Restaurant { total_platos: number; foto_clave: string | null }
-export interface Config { restaurante: Restaurant; restaurantes: Restaurant[]; perfiles: Profile[] }
+export interface Member extends Profile { administrador: boolean; pin_antiguo: boolean }
+export interface Config { sesion: Member | null; restaurante: Restaurant | null; restaurantes: Restaurant[]; perfiles: Profile[] }
 export interface Dish {
   id: string; nombre: string; nombre_normalizado: string; restaurante_id: string;
+  archivado?: number; restaurante_archivado?: number;
+  menu_fecha?: string | null;
+  aliases?: string[];
+  restaurante_nombre: string; ultima_publicacion: string | null; ultima_opinion_id: number | null;
   media: number | null; total: number; foto_clave: string | null;
 }
 export interface Opinion {
-  id: number; plato_id: string; perfil_id: string; nombre_visible: string;
+  id: number; plato_id: string; perfil_id: string; nombre_visible: string; avatar_url?: string | null;
+  perfil_disponible?: boolean;
   foto_clave: string; valoracion: number; comentario: string | null;
   creada_en: string; actualizada_en: string;
 }
 export interface Detail { restaurante: Restaurant; plato: Dish; opiniones: Opinion[] }
 
 const collator = new Intl.Collator('es', { sensitivity: 'base' });
+function searchNames(dish: Dish): string[] {
+  return [dish.nombre_normalizado, ...(dish.aliases ?? []).map(normalizeName)];
+}
+
+export function hasExactDishName(dish: Dish, normalized: string): boolean {
+  return searchNames(dish).includes(normalized);
+}
+
 export function filterAndSort(dishes: Dish[], query: string, sort: string): Dish[] {
   const normalized = normalizeName(query);
-  return dishes.filter(d => d.nombre_normalizado.includes(normalized)).sort((a, b) => {
+  const words = normalized.match(/[\p{L}\p{N}]+/gu) ?? [normalized];
+  const exact = new Set<string>();
+  const matches = dishes.filter(dish => {
+    if (!normalized) return true;
+    const names = searchNames(dish);
+    if (names.includes(normalized)) {
+      exact.add(dish.id);
+      return true;
+    }
+    return names.some(name => words.every(word => name.includes(word)));
+  });
+  return matches.sort((a, b) => {
+    const byExactName = Number(exact.has(b.id)) - Number(exact.has(a.id));
+    if (byExactName) return byExactName;
+    if (sort === 'recent') {
+      const byDate = (b.ultima_publicacion ?? '').localeCompare(a.ultima_publicacion ?? '');
+      const byPublication = byDate || (b.ultima_opinion_id ?? 0) - (a.ultima_opinion_id ?? 0);
+      if (byPublication) return byPublication;
+    }
     if (sort === 'reviews' && a.total !== b.total) return b.total - a.total;
     if (sort === 'rating' || sort === 'reviews') {
       if (a.media === null && b.media !== null) return 1;

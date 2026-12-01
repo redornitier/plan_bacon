@@ -16,7 +16,7 @@ const originalFetch = globalThis.fetch;
 afterEach(() => { cleanup(); globalThis.fetch = originalFetch; sessionStorage.clear(); dom.window.history.replaceState(null, '', '/'); });
 const profile = { id: 'alexandre', nombre_visible: 'Alexandre' };
 const photo = new File([new Uint8Array([255, 216, 255, 42, 17])], 'comida.jpg', { type: 'image/jpeg', lastModified: 12345678 });
-const dish = (id: string): Dish => ({ id, nombre: 'Judías', nombre_normalizado: 'judias', restaurante_id: 'el-volante', media: null, total: 0, foto_clave: null });
+const dish = (id: string): Dish => ({ id, nombre: 'Judías', nombre_normalizado: 'judias', restaurante_id: 'el-volante', restaurante_nombre: 'El Volante', ultima_publicacion: null, ultima_opinion_id: null, media: null, total: 0, foto_clave: null });
 function snapshot(dishId: string, profileId = 'alexandre', opinionId?: number): ReviewDraft {
   return { key: draftKey(dishId, profileId, opinionId), dishId, profileId, opinionId: opinionId ?? null, requestId: crypto.randomUUID(), rating: 87, comment: 'Buena salsa.', photo: photo.slice(0, photo.size, photo.type), photoId: crypto.randomUUID(), photoName: photo.name, photoLastModified: photo.lastModified, updatedAt: Date.now() };
 }
@@ -54,6 +54,42 @@ test('Draft storage: rapid edits and deletion cannot resurrect a draft; completi
   assert.equal((await readDraft(initial.key)).draft!.photo, null);
 });
 
+test('Draft storage: rapid changes share a committed write, with a separate write after a discard', async t => {
+  const put = t.mock.method(IDBObjectStore.prototype, 'put');
+  const first = snapshot('coalesce');
+  const changes = Array.from({ length: 80 }, (_, i) => saveDraft({ ...first, rating: i + 1, comment: String(i + 1) }));
+  const discard = removeDraft(first.key, first.requestId);
+  const resumed = saveDraft({ ...first, rating: 92, comment: 'Después' });
+  await Promise.all([...changes, discard, resumed]);
+
+  const writes = put.mock.calls.filter(call => call.this instanceof IDBObjectStore && call.this.name === 'reviews');
+  assert.deepEqual(writes.map(call => call.arguments[0].rating), [80, 92]);
+  const { draft, persisted } = await readDraft(first.key);
+  assert.ok(persisted);
+  assert.equal(draft?.comment, 'Después');
+  assert.equal(draft?.requestId, first.requestId);
+  assert.deepEqual(await draft?.photo?.arrayBuffer(), await photo.arrayBuffer());
+});
+
+test('Draft storage: a stalled open times out, closes a late connection and allows another attempt', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const close = t.mock.fn();
+  const request = { result: { close }, onsuccess: null as (() => void) | null };
+  const open = t.mock.method(indexedDB, 'open', () => request);
+  const key = draftKey('stalled-open', 'alexandre');
+  const failure = assert.rejects(readDraft(key), /tarda demasiado/);
+  await Promise.resolve();
+  assert.equal(open.mock.callCount(), 1);
+  t.mock.timers.runAll();
+  await failure;
+  request.onsuccess!();
+  assert.equal(close.mock.callCount(), 1);
+
+  open.mock.restore();
+  t.mock.timers.reset();
+  assert.equal((await readDraft(key)).draft, null);
+});
+
 test('Review form: unmount and recovery retain photo and retry token; success clears only this draft', async () => {
   const target = dish('recover');
   let saved = 0;
@@ -66,8 +102,8 @@ test('Review form: unmount and recovery retain photo and retry token; success cl
   await waitFor(() => assert.ok(view.getByRole('slider')));
   fireEvent.change(view.getByRole('slider'), { target: { value: '79' } });
   fireEvent.change(view.getByRole('textbox'), { target: { value: 'Se conserva al cerrar.' } });
-  fireEvent.change(view.getByLabelText('Elegir de galería'), { target: { files: [photo] } });
-  await waitFor(() => assert.ok(view.getByText('Borrador y foto guardados en este dispositivo')));
+  fireEvent.change(view.getByLabelText('Galería'), { target: { files: [photo] } });
+  await waitFor(() => assert.ok(view.getByText('Borrador guardado en este dispositivo')));
   const firstPreview = view.getByAltText('Foto de tu ración').getAttribute('src');
   fireEvent.click(view.getByRole('button', { name: 'Guardar como Alexandre' }));
   await waitFor(() => assert.ok(view.getByText('Respuesta perdida.')));
@@ -93,7 +129,7 @@ test('Review navigation: dedicated route, browser back, resume, confirmation and
   let writes = 0;
   globalThis.fetch = async (url, init) => {
     if (init?.method) writes++;
-    if (url === '/api/config') return Response.json({ restaurante: { id: 'el-volante', nombre: 'El Volante' }, perfiles: [profile] });
+    if (url === '/api/config') return Response.json({ restaurante: { id: 'el-volante', nombre: 'El Volante' }, perfiles: [profile], sesion: {...profile,administrador:false} });
     return Response.json({ restaurante: { id: 'el-volante', nombre: 'El Volante' }, plato: target, opiniones: [] });
   };
   sessionStorage.setItem('plan-bacon-profile', profile.id);
@@ -111,6 +147,13 @@ test('Review navigation: dedicated route, browser back, resume, confirmation and
   assert.ok(view.getByText('Tu nota: 90 · Foto guardada'));
   fireEvent.click(view.getByRole('button', { name: 'Continuar mi valoración' }));
   await waitFor(() => assert.ok(view.getByAltText('Foto de tu ración')));
+  const comment = view.getByRole('textbox', { name: /Comentario/i }) as HTMLTextAreaElement;
+  assert.equal(comment.value, '');
+  assert.equal((view.getByRole('slider') as HTMLInputElement).value, '90');
+  fireEvent.click(view.getByRole('button', { name: 'Guardar como Alexandre' }));
+  assert.ok(view.getByText('Escribe un comentario.'));
+  assert.equal(document.activeElement, comment);
+  assert.equal(writes, 0);
   fireEvent.click(view.getByRole('button', { name: 'Volver al plato' }));
   await waitFor(() => assert.ok(view.getByRole('button', { name: 'Descartar borrador' })));
   fireEvent.click(view.getByRole('button', { name: 'Descartar borrador' }));
@@ -129,11 +172,11 @@ test('Editing: replacement photo survives recovery; reverting it preserves the p
   const previous: Opinion = { id: 7, plato_id: target.id, perfil_id: profile.id, nombre_visible: profile.nombre_visible, foto_clave: 'published', valoracion: 70, comentario: 'Antes', creada_en: '2026-11-10T10:00:00Z', actualizada_en: '2026-11-10T10:00:00Z' };
   let view = render(<ReviewForm dish={target} profile={profile} previous={previous} onCancel={() => {}} onSaved={() => {}}/>);
   await waitFor(() => assert.ok(view.getByRole('slider')));
-  fireEvent.change(view.getByLabelText('Elegir de galería'), { target: { files: [photo] } });
-  await waitFor(() => assert.ok(view.getByText('Borrador y foto guardados en este dispositivo')));
+  fireEvent.change(view.getByLabelText('Galería'), { target: { files: [photo] } });
+  await waitFor(() => assert.ok(view.getByText('Borrador guardado en este dispositivo')));
   view.unmount();
   view = render(<ReviewForm dish={target} profile={profile} previous={previous} onCancel={() => {}} onSaved={() => {}}/>);
-  await waitFor(() => assert.ok(view.getByText('Nueva foto seleccionada')));
+  await waitFor(() => assert.match(view.getByAltText('Foto de tu ración').getAttribute('src')!, /^blob:/));
   fireEvent.click(view.getByRole('button', { name: 'Usar la foto publicada' }));
   await waitFor(() => assert.ok(view.getByText('Conservamos tu foto actual')));
   await waitFor(async () => assert.equal((await readDraft(draftKey(target.id, profile.id, 7))).draft!.photo, null));
@@ -148,14 +191,14 @@ test('Storage unavailable: no false saved status; retry preserves the current ph
   Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: { open: () => { throw new Error('QuotaExceededError'); } } });
   try {
     fireEvent.change(view.getByRole('textbox'), { target: { value: 'No perder.' } });
-    fireEvent.change(view.getByLabelText('Elegir de galería'), { target: { files: [photo] } });
+    fireEvent.change(view.getByLabelText('Galería'), { target: { files: [photo] } });
     await waitFor(() => assert.ok(view.getByText('No se pudo guardar el borrador en este dispositivo. No cierres la página.')));
-    assert.equal(view.queryByText('Borrador y foto guardados en este dispositivo'), null);
+    assert.equal(view.queryByText('Borrador guardado en este dispositivo'), null);
     fireEvent.click(view.getByRole('button', { name: 'Volver al plato' }));
     await waitFor(() => assert.ok(view.getByRole('button', { name: 'Salir sin guardar el borrador' })));
   } finally { Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: factory }); }
   fireEvent.click(view.getByRole('button', { name: 'Reintentar guardado del borrador' }));
-  await waitFor(() => assert.ok(view.getByText('Borrador y foto guardados en este dispositivo')));
+  await waitFor(() => assert.ok(view.getByText('Borrador guardado en este dispositivo')));
   const restored = (await readDraft(draftKey(target.id, profile.id))).draft!;
   assert.equal(restored.comment, 'No perder.'); assert.deepEqual(await restored.photo!.arrayBuffer(), await photo.arrayBuffer());
 });

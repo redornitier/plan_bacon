@@ -1,0 +1,66 @@
+/* Dish content: compact heading, grouped photos and readable opinions. */
+.macarra .dish-header { max-width: 1200px; padding-block: 8px; }
+.macarra .dish-header .brand img.brand-logo { width: 100px; }
+main.dish-main { max-width: 1200px; padding: 12px 32px 24px; }
+.dish-detail .back-link { min-height: 44px; margin-bottom: 4px; font-size: .875rem; }
+.dish-detail .detail-heading .eyebrow { display: block; margin-bottom: 6px; font-size: .8125rem; }
+.dish-detail .detail-heading h1 { max-width: none; font-size: clamp(1.8rem, 4vw, 2.65rem); text-wrap: initial; overflow-wrap: anywhere; }
+.detail-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-top: 12px; }
+.dish-detail .detail-meta { margin: 0; gap: 10px; font-size: .875rem; flex-wrap: wrap; }
+.dish-detail .detail-meta .rating-number { font-size: 1.5rem; }
+.dish-detail .detail-meta .unrated { font-size: .875rem; }
+.detail-summary > .primary { min-height: 44px; padding: 9px 12px; font-size: .875rem; gap: 6px; }
+.dish-detail .notice { margin: 16px 0; }
+.dish-detail > .empty { margin-top: 20px; }
+.detail-tools { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; margin: 20px 0; padding-top: 16px; border-top: 1.5px solid var(--ink); }
+.detail-view { display: inline-flex; padding: 3px; border: 1.5px solid var(--ink); border-radius: 5px; background: #fffcf5; box-shadow: 2px 2px var(--ink); }
+.detail-view button { min-height: 40px; padding: 8px 14px; border: 0; border-radius: 3px; background: transparent; color: var(--ink); font-size: .875rem; font-weight: 700; }
+.detail-view button[aria-pressed="true"] { background: var(--ink); color: #fffcf5; }
+.dish-detail .opinion-sort { display: block; min-width: 0; margin: 0; }
+.dish-detail .opinion-sort select { width: 100%; min-height: 44px; padding: 9px 30px 9px 12px; border: 1.5px solid var(--ink); border-radius: 5px; background-color: #fffcf5; color: var(--ink); font-size: .875rem; }
+.detail-content-separated { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-items: start; gap: 28px; }
+.dish-gallery, .dish-reviews { min-width: 0; }
+.dish-detail :is(.dish-gallery, .dish-reviews) > h2 { margin: 0 0 14px; font-family: var(--display); font-style: italic; font-weight: 900; font-size: 1.5rem; line-height: 1.15; letter-spacing: -.025em; }
+.dish-gallery h2 > span { margin-left: 5px; font: 500 .875rem 'DM Sans', sans-serif; color: var(--muted); }
+.dish-photos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.dish-photos > a { display: block; min-width: 0; border: 1.5px solid var(--ink); border-radius: 7px; background: #fffcf5; box-shadow: 2px 2px var(--ink); }
+.dish-photos img { display: block; width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; border-radius: 5px 5px 0 0; border-bottom: 1.5px solid var(--ink); }
+.dish-photos a > span { display: block; padding: 6px 8px; font-size: .8125rem; font-weight: 700; overflow-wrap: anywhere; }
+.dish-detail .opinion { border: 1.5px solid var(--ink); border-radius: 7px; box-shadow: 2px 2px var(--ink); }
+.dish-detail .opinion-photo { border-bottom: 1.5px solid var(--ink); }
+.dish-detail .opinions { gap: 18px; }
+.dish-detail .opinions-list { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.dish-detail .opinion-body { padding: 16px 18px; }
+.dish-detail .opinion-author { font-size: 1rem; }
+.dish-detail .opinion-top { align-items: start; }
+.dish-detail .opinion-top .rating-number { flex-shrink: 0; font-size: 1.375rem; }
+.dish-detail .opinion .avatar { flex-shrink: 0; }
+.dish-detail .comment { margin: 12px 0; color: var(--ink); font-size: 1rem; line-height: 1.55; }
+.dish-detail .date { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 12px; font-size: .8125rem; }
+.dish-detail .opinion-edit { padding: 0 18px 10px; }
+.dish-detail .opinion-edit > .text-button { min-height: 44px; font-size: .875rem; }
+.dish-detail .you { font-size: .75rem; border: 1px solid var(--ink); background: var(--gold); color: var(--ink); }
+.dish-detail .draft-card { margin-block: 16px; padding: 16px; border: 1.5px solid var(--ink); border-radius: 7px; box-shadow: 2px 2px var(--ink); }
+.dish-detail .opinion-edit .draft-card { margin-top: 0; }
+
+@media (max-width: 759px) {
+  main.dish-main { padding: 8px 16px 24px; }
+  .detail-content-separated { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .detail-tools { margin: 16px 0; padding-top: 12px; gap: 10px; }
+  .detail-view button { padding-inline: 8px; }
+  .dish-detail .opinion-sort { flex: 1 0 120px; }
+  .dish-detail .opinion-sort select { min-width: 0; padding-inline: 8px 24px; }
+  .dish-detail :is(.dish-gallery, .dish-reviews) > h2 { font-size: 1.3rem; margin-bottom: 10px; }
+  .dish-photos { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(96px, 28%); gap: 10px; overflow-x: auto; padding: 3px 4px 8px; margin: -3px -4px -8px; scroll-snap-type: x proximity; }
+  .dish-photos > a { scroll-snap-align: start; }
+  .dish-detail .opinion-body { padding: 14px; }
+  .dish-detail .opinion-edit { padding-inline: 14px; }
+}
+
+@media (max-width: 380px) {
+  .detail-summary { gap: 10px; }
+  .dish-detail .detail-meta { gap: 6px; font-size: .8125rem; }
+  .dish-detail .detail-meta .rating-number { font-size: 1.25rem; }
+  .detail-summary > .primary { padding-inline: 8px; }
+  .detail-summary > .primary svg { display: none; }
+}

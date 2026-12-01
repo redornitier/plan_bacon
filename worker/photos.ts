@@ -32,36 +32,39 @@ export function stripJpegMetadata(bytes: Uint8Array): Uint8Array {
   return result;
 }
 
-export async function processPhoto(file: File, env: Env) {
+export async function validatePhoto(file: File) {
   if (!file.size || file.size > MAX_PHOTO_BYTES) throw new HttpError(400, 'La foto debe ocupar entre 1 byte y 10 MB.');
   if (!PHOTO_TYPES.includes(file.type)) throw new HttpError(400, 'Elige una foto JPEG, PNG o WebP.');
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  if (imageType(bytes) !== file.type) throw new HttpError(400, 'El contenido de la foto no coincide con su formato.');
-  let full: Uint8Array;
-  let thumb: Uint8Array;
+  const signature = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  if (imageType(signature) !== file.type) throw new HttpError(400, 'El contenido de la foto no coincide con su formato.');
+}
+
+export async function encodePhoto(file: File, env: Env, edge: number, fit: 'scale-down' | 'cover' = 'scale-down', quality = 82) {
   try {
-    const info = await env.IMAGES.info(file.stream());
-    if (!('width' in info) || !info.width || !info.height) throw new Error('Invalid raster image');
-    const encode = async (edge: number) => {
-      const ratio = Math.min(1, edge / Math.max(info.width, info.height));
-      const output = await env.IMAGES.input(file.stream()).transform({
-        width: Math.max(1, Math.round(info.width * ratio)),
-        height: Math.max(1, Math.round(info.height * ratio)),
-        fit: 'scale-down',
-      }).output({ format: 'image/jpeg', quality: 82 });
-      return stripJpegMetadata(new Uint8Array(await output.response().arrayBuffer()));
-    };
-    // Sequential processing bounds peak memory. Originals are never stored.
-    full = await encode(1600);
-    thumb = await encode(400);
+    const output = await env.IMAGES.input(file.stream()).transform({
+      width: edge,
+      height: edge,
+      fit,
+    }).output({ format: 'image/jpeg', quality });
+    return stripJpegMetadata(new Uint8Array(await output.response().arrayBuffer()));
   } catch (error) {
     console.error('photo_processing_failed', String(error));
     throw new HttpError(422, 'No se pudo procesar la foto. Comprueba que es válida y vuelve a intentarlo.');
   }
+}
+
+export async function processPhoto(file: File, env: Env) {
+  await validatePhoto(file);
+  // Sequential processing bounds peak memory. Originals are never stored.
+  const full = await encodePhoto(file, env, 1600);
+  const thumb = await encodePhoto(file, env, 400);
   const key = crypto.randomUUID();
   try {
-    await env.PHOTOS.put(`${key}/full.jpg`, full, { httpMetadata: { contentType: 'image/jpeg' } });
-    await env.PHOTOS.put(`${key}/thumb.jpg`, thumb, { httpMetadata: { contentType: 'image/jpeg' } });
+    const options = { httpMetadata: { contentType: 'image/jpeg' } };
+    await Promise.all([
+      env.PHOTOS.put(`${key}/full.jpg`, full, options),
+      env.PHOTOS.put(`${key}/thumb.jpg`, thumb, options),
+    ]);
   } catch (error) {
     console.error('photo_upload_failed', String(error));
     throw new HttpError(503, 'No se pudo subir la foto. Tu puntuación y comentario siguen aquí. Reintenta el guardado.');

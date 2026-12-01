@@ -1,6 +1,7 @@
 # Dependencies and generated output
 node_modules/
 dist/
+public/menu-ocr/
 .vite/
 .pnpm-store/
 coverage/

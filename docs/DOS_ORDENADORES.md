@@ -89,4 +89,4 @@ Coordinar las publicaciones: solo un ordenador debe publicar cada cambio. La cop
 
 ## Conversaciones e instrucciones
 
-Git lleva el código, los documentos y `AGENTS.md`. No transfiere este chat ni tus autorizaciones. Cada chat nuevo debe leer las instrucciones y el estado; registrar ahí las decisiones duraderas. Para conservar exactamente una conversación entre equipos, el traslado del chat de Codex se configura aparte.
+Git lleva el código, los documentos y `AGENTS.md`, incluidas las preferencias duraderas registradas. El usuario no requiere doble autorización: cada chat debe respetar el alcance ya encargado y completar los pasos autorizados sin pedir una segunda confirmación. Las sesiones y credenciales de las herramientas se configuran por separado en cada ordenador. Para conservar exactamente una conversación entre equipos, el traslado del chat de Codex se configura aparte.

@@ -18,22 +18,38 @@ export type DraftListing = ReviewDraft & { persisted: boolean };
 const DATABASE = 'plan-bacon-drafts';
 const STORE = 'reviews';
 const PHOTOS = 'photos';
+const STORAGE_TIMEOUT_MS = 8_000;
 export const draftKey = (dishId: string, profileId: string, opinionId?: number) => JSON.stringify([dishId, profileId, opinionId ?? 'new']);
 
 // Keep the latest unsaved snapshot available on in-app navigation if storage fails.
 const memory = new Map<string, { draft: ReviewDraft | null; persisted: boolean }>();
 const pending = new Map<string, Promise<void>>();
+type DraftSnapshot = { draft: ReviewDraft; persisted: boolean };
+type QueuedSave = { snapshot: DraftSnapshot; task: Promise<void> };
+const queuedSaves = new Map<string, QueuedSave>();
 
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DATABASE, 1);
+    let abandoned = false;
+    function abandon(message: string) {
+      abandoned = true;
+      clearTimeout(timeout);
+      reject(new Error(message));
+    }
+    const timeout = setTimeout(() => abandon('El almacenamiento de borradores tarda demasiado en abrirse.'), STORAGE_TIMEOUT_MS);
     request.onupgradeneeded = () => {
+      if (abandoned) { request.transaction?.abort(); return; }
       request.result.createObjectStore(STORE, { keyPath: 'key' });
       request.result.createObjectStore(PHOTOS, { keyPath: 'key' });
     };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-    request.onblocked = () => reject(new Error('El almacenamiento de borradores está ocupado.'));
+    request.onsuccess = () => {
+      clearTimeout(timeout);
+      if (abandoned) request.result.close();
+      else resolve(request.result);
+    };
+    request.onerror = () => { clearTimeout(timeout); reject(request.error); };
+    request.onblocked = () => abandon('El almacenamiento de borradores está ocupado.');
   });
 }
 
@@ -43,10 +59,14 @@ async function transaction<T>(mode: IDBTransactionMode, action: (store: IDBObjec
     return await new Promise<T>((resolve, reject) => {
       const tx = db.transaction([STORE, PHOTOS], mode);
       const request = action(tx.objectStore(STORE), tx.objectStore(PHOTOS));
+      const timeout = setTimeout(() => {
+        try { tx.abort(); } catch { /* The transaction may already be finished. */ }
+        reject(new Error('El almacenamiento de borradores tarda demasiado en responder.'));
+      }, STORAGE_TIMEOUT_MS);
       // A successful request is not yet a committed write.
-      tx.oncomplete = () => resolve(request.result);
-      tx.onabort = () => reject(tx.error ?? new Error('No se pudo guardar el borrador.'));
-      tx.onerror = () => reject(tx.error);
+      tx.oncomplete = () => { clearTimeout(timeout); resolve(request.result); };
+      tx.onabort = () => { clearTimeout(timeout); reject(tx.error ?? new Error('No se pudo guardar el borrador.')); };
+      tx.onerror = () => { clearTimeout(timeout); reject(tx.error); };
     });
   } finally { db.close(); }
 }
@@ -58,25 +78,42 @@ function enqueue(key: string, action: () => Promise<void>) {
   return task;
 }
 
-export function saveDraft(draft: ReviewDraft) {
+async function persistSnapshot(snapshot: DraftSnapshot) {
+  const { draft } = snapshot;
+  // Metadata and photo commit atomically. Moving the slider does not rewrite a 10 MB file.
+  await transaction('readwrite', (store, photos) => {
+    const before = store.get(draft.key);
+    before.onsuccess = () => {
+      if (before.result?.photoId !== draft.photoId) {
+        if (draft.photo) photos.put({ key: draft.key, blob: draft.photo });
+        else photos.delete(draft.key);
+      }
+      store.put({ ...draft, photo: null });
+    };
+    return before;
+  });
+  snapshot.persisted = true;
+  if (memory.get(draft.key) === snapshot) memory.delete(draft.key);
+}
+
+export function saveDraft(draft: ReviewDraft): Promise<void> {
   const snapshot = { draft, persisted: false };
   memory.set(draft.key, snapshot);
-  return enqueue(draft.key, async () => {
-    // Metadata and photo commit atomically. Moving the slider does not rewrite a 10 MB file.
-    await transaction('readwrite', (store, photos) => {
-      const before = store.get(draft.key);
-      before.onsuccess = () => {
-        if (before.result?.photoId !== draft.photoId) {
-          if (draft.photo) photos.put({ key: draft.key, blob: draft.photo });
-          else photos.delete(draft.key);
-        }
-        store.put({ ...draft, photo: null });
-      };
-      return before;
-    });
-    snapshot.persisted = true;
-    if (memory.get(draft.key) === snapshot) memory.delete(draft.key);
-  });
+  // Edits waiting behind the current transaction share one commit of the latest snapshot.
+  const queued = queuedSaves.get(draft.key);
+  if (queued && queued.snapshot.draft.requestId === draft.requestId) {
+    queued.snapshot = snapshot;
+    return queued.task;
+  }
+  const batch: QueuedSave = {
+    snapshot,
+    task: enqueue(draft.key, () => {
+      if (queuedSaves.get(draft.key) === batch) queuedSaves.delete(draft.key);
+      return persistSnapshot(batch.snapshot);
+    }),
+  };
+  queuedSaves.set(draft.key, batch);
+  return batch.task;
 }
 
 export async function readDraft(key: string): Promise<{ draft: ReviewDraft | null; persisted: boolean }> {
@@ -113,22 +150,18 @@ export async function listDrafts(dishId: string, profileId: string): Promise<Dra
 }
 
 export function removeDraft(key: string, requestId: string) {
+  // Changes made after removal was requested must run after it, even for the same request.
+  queuedSaves.delete(key);
+  const cached = memory.get(key);
   return enqueue(key, async () => {
-    const db = await openDatabase();
-    try {
-      await new Promise<void>((resolve, reject) => {
-        const tx = db.transaction([STORE, PHOTOS], 'readwrite');
-        const store = tx.objectStore(STORE);
-        const get = store.get(key);
-        get.onsuccess = () => {
-          // A completed submission must never remove a newer draft from another tab.
-          if (get.result?.requestId === requestId) { store.delete(key); tx.objectStore(PHOTOS).delete(key); }
-        };
-        tx.oncomplete = () => resolve();
-        tx.onabort = () => reject(tx.error ?? new Error('No se pudo retirar el borrador.'));
-        tx.onerror = () => reject(tx.error);
-      });
-      if (memory.get(key)?.draft?.requestId === requestId) memory.delete(key);
-    } finally { db.close(); }
+    await transaction('readwrite', (store, photos) => {
+      const get = store.get(key);
+      get.onsuccess = () => {
+        // A completed submission must never remove a newer draft from another tab.
+        if (get.result?.requestId === requestId) { store.delete(key); photos.delete(key); }
+      };
+      return get;
+    });
+    if (cached?.draft?.requestId === requestId && memory.get(key) === cached) memory.delete(key);
   });
 }

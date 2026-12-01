@@ -1,0 +1,215 @@
+.macarra {
+  --paper: #fff6e3;
+  --ink: #1d1915;
+  --muted: #655a4f;
+  --line: #d7c9b3;
+  --rust: #b52c1d;
+  --gold: #ffda72;
+  --display: Impact, Haettenschweiler, 'Arial Narrow', 'DM Sans', sans-serif;
+  min-height: 100svh;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.macarra .site-header {
+  padding-block: 14px;
+  border-bottom: 2px solid var(--ink);
+}
+
+.macarra .brand { min-width: 0; }
+.macarra .brand img.brand-logo { display: block; width: 125px; max-width: 100%; height: auto; }
+
+.macarra .site-header > .text-button {
+  min-height: 44px;
+  padding: 11px 15px;
+  border: 1px solid var(--ink);
+  border-radius: 5px;
+  background: #fffaf1;
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.macarra .account-menu { max-width: 55%; overflow-wrap: anywhere; }
+.macarra .account-menu > div {
+  margin-top: 5px;
+  border: 1px solid var(--ink);
+  border-radius: 5px;
+  background: #fffaf1;
+  box-shadow: 3px 3px var(--ink);
+}
+
+.macarra h1,
+.macarra .section-line h2,
+.macarra .empty h2,
+.macarra .daily-menu legend {
+  font-family: var(--display);
+  font-style: italic;
+  font-weight: 900;
+  font-synthesis: weight style;
+  line-height: 1.06;
+  letter-spacing: -.035em;
+}
+
+.macarra h1 { text-wrap: balance; }
+.macarra .catalog-title-row h1 { text-transform: uppercase; font-size: clamp(2.3rem, 5.7vw, 3.8rem); }
+.macarra .title-dot { color: var(--rust); }
+.macarra .eyebrow { color: var(--rust); letter-spacing: .12em; }
+
+.macarra .catalog-add,
+.macarra .primary {
+  border: 1.5px solid var(--ink);
+  border-radius: 5px;
+  background: var(--rust);
+  color: #fffaf1;
+  box-shadow: 2px 2px var(--ink);
+  font-weight: 700;
+}
+
+.macarra .secondary,
+.macarra .menu-choices button {
+  border-color: var(--ink);
+  border-radius: 5px;
+  background: #fffaf1;
+  color: var(--ink);
+}
+
+.macarra :is(button, a, input, select, textarea, summary):focus-visible {
+  outline: 3px solid var(--rust);
+  outline-offset: 3px;
+}
+
+.macarra :is(input:not([type="checkbox"]):not([type="file"]), select, textarea) {
+  border-radius: 5px;
+}
+
+.macarra .catalog-search input {
+  border: 1.5px solid var(--ink);
+  background: #fffcf5;
+}
+
+.macarra .catalog-search > svg { color: var(--ink); }
+.macarra .catalog-menu-filter input,
+.macarra .remember-login input { accent-color: var(--rust); }
+
+.macarra .catalog-count { font-weight: 700; }
+
+.macarra .catalog-card,
+.macarra .catalog-photo,
+.macarra .opinion { border-radius: 7px; }
+
+.macarra .catalog-card {
+  border: 1.5px solid var(--ink);
+  background: #fffcf5;
+  box-shadow: 2px 2px var(--ink);
+}
+
+.macarra .catalog-photo {
+  border-bottom: 1.5px solid var(--ink);
+  border-radius: 5px 5px 0 0;
+  background: #f1e4ca;
+}
+
+.macarra .catalog-card-copy { padding: 10px 10px 12px; }
+.macarra .catalog-card h2 {
+  font-family: 'DM Sans', sans-serif;
+  font-weight: 700;
+  line-height: 1.18;
+  letter-spacing: -.025em;
+}
+
+.macarra .catalog-rating { align-items: center; }
+.macarra .catalog-score,
+.macarra .detail-meta .rating-number,
+.macarra .opinion-top .rating-number {
+  display: inline-block;
+  padding: .13em .35em;
+  border-radius: 3px;
+  background: var(--ink);
+  color: #fffaf1;
+  font-weight: 700;
+  line-height: 1.12;
+  font-variant-numeric: tabular-nums;
+}
+
+.macarra .rating-number small { color: inherit; }
+.macarra .catalog-reviews { padding-left: 0; border: 0; }
+.macarra .catalog-badge {
+  left: 7px;
+  top: 8px;
+  border: 1px solid var(--ink);
+  border-radius: 4px;
+  background: var(--gold);
+  color: var(--ink);
+  box-shadow: 1px 2px var(--ink);
+  transform: rotate(-3deg);
+  font-weight: 700;
+}
+
+.macarra .catalog-badge svg { fill: currentColor; }
+.macarra .catalog-card.is-outstanding .catalog-score {
+  background: var(--gold);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+.macarra .catalog-menu-badge {
+  border-radius: 3px;
+  background: #f8dcce;
+  color: #732317;
+}
+
+.macarra .empty,
+.macarra .review-callout,
+.macarra .account-confirm {
+  border-radius: 6px;
+  background: #faead2;
+  border-color: var(--line);
+}
+
+.macarra .review-callout { border-inline-start: 4px solid var(--rust); }
+.macarra .review-callout strong { font-size: 1rem; }
+.macarra .opinion { border-color: var(--line); background: #fffcf5; }
+.macarra .avatar { border-color: var(--ink); background: var(--gold); color: var(--ink); font-weight: 700; }
+.macarra .back-link { color: var(--rust); font-weight: 700; }
+
+.macarra footer {
+  align-items: center;
+  border-top: 2px solid var(--ink);
+  color: var(--muted);
+  font-size: .75rem;
+}
+
+.macarra footer > :first-child {
+  display: inline-flex;
+  gap: 9px;
+  align-items: center;
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.macarra footer > :first-child::before {
+  content: '';
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  background: url('/brand/loncha.svg') center / contain no-repeat;
+}
+
+@media (hover: hover) {
+  .macarra .catalog-add:hover,
+  .macarra .primary:not(:disabled):hover { background: #952418; }
+
+  .macarra .site-header > .text-button:hover,
+  .macarra .secondary:not(:disabled):hover { background: #f6e6cb; }
+  .macarra .account-menu summary:hover .avatar { box-shadow: 0 0 0 2px var(--ink); }
+}
+
+@media (max-width: 600px) {
+  .macarra .site-header { padding: 8px 16px; }
+  .macarra .brand img.brand-logo { width: 97px; }
+  .macarra .catalog-title-row { gap: 10px; }
+  .macarra .catalog-title-row h1 { font-size: clamp(1.65rem, 6vw, 2.15rem); }
+  .macarra .catalog-card-copy { padding: 8px 8px 10px; }
+  .macarra .catalog-score { font-size: 1rem; }
+  .macarra footer { align-items: flex-start; gap: 5px; }
+}

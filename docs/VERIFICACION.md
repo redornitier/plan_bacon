@@ -69,7 +69,7 @@ La revisión visual modificó exclusivamente los datos locales de muestra. La ca
 
 1. Registrar URL `workers.dev`, fecha, sistema y navegador de ambos móviles. Abrir el mismo restaurante.
 2. Móvil A: Alexandre, crear un plato de prueba acordado, «Valorar», «Hacer foto», foto JPEG/PNG/WebP de su ración, 60, comentario breve. Guardar y recargar.
-3. Móvil B: Manoel, abrir ese plato, «Valorar», «Elegir de galería», otra foto, 80, comentario en blanco. Guardar y recargar.
+3. Móvil B: Manoel, abrir ese plato, «Valorar», «Galería», otra foto y 80 puntos. Intentar guardar con el comentario en blanco, comprobar el aviso y añadir un comentario breve. Guardar y recargar.
 4. Desde ambos móviles, verificar las dos fotos, autores, puntuaciones, fechas, media 70, total 2 y la miniatura de Manoel. Ampliar las fotos y revisar orientación, color y legibilidad.
 5. Alexandre edita a 90 conservando foto; media 85, total 2, Manoel sigue primero y sigue aportando miniatura. Cambiar a Manoel y comprobar el formulario de su propia opinión.
 6. Alexandre añade otra valoración de 50 con otra foto. Deben quedar tres opiniones (dos de Alexandre), total 3 y media 220/3. Verificar «Por puntuación» (90, 80, 50) y «Por fecha» (la de 50 primero). Editar cualquiera de las dos de Alexandre desde su tarjeta y confirmar que la otra no cambia.
