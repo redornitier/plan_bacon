@@ -1,0 +1,79 @@
+.login-page.narrow { max-width: 28rem; }
+.login-page form, .change-pin form, .new-pin-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: end;
+  gap: var(--space-4);
+}
+
+.login-page form, .personal-layout { margin-top: var(--space-6); }
+.login-page label, .change-pin label { margin: 0 0 var(--space-2); }
+.login-page .primary, .login-page .hint, .personal-layout .hint { margin: 0; }
+.login-page .pin-mode { margin-top: calc(-1 * var(--space-4)); justify-self: start; }
+.login-page .remember-login {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  cursor: pointer;
+  min-height: 44px;
+  margin: 0;
+  font-weight: 500;
+}
+.remember-login input { width: 20px; height: 20px; flex: none; accent-color: var(--rust); }
+.login-identity { position: relative; }
+.login-identity :is(.avatar, svg) {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  width: 24px;
+  height: 24px;
+}
+.login-identity select { padding-left: 46px; }
+.pin-field input { letter-spacing: .3em; font-weight: 700; }
+.new-pin-fields { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
+.new-pin-fields .field-error { grid-column: 1 / -1; }
+
+.personal-page { max-width: 60rem; margin-inline: auto; }
+.personal-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); }
+.profile-photo { display: grid; gap: var(--space-3); grid-template-columns: minmax(0, 1fr); }
+.profile-photo-controls, .profile-identity, .personal-layout h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.profile-photo-controls, .profile-identity { flex-wrap: wrap; }
+.profile-photo-controls label { margin: 0; }
+.profile-photo-controls .file-button { flex: 0 1 auto; }
+.profile-identity > div { flex: 1 1 9rem; min-width: 0; }
+.profile-identity > .avatar { width: 72px; height: 72px; font-size: 2rem; }
+.profile-identity > .pringue-avatar { --portrait-size: 66px; }
+.profile-links { margin-block-start: var(--space-5); border-top: 1px solid var(--line); }
+.profile-links a {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 50px;
+  padding-block: var(--space-3);
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+  font-weight: 650;
+}
+.profile-links a:hover { color: var(--rust); }
+.profile-links a svg:last-child { color: var(--rust); }
+.personal-layout h2 svg { color: var(--rust); }
+.change-pin form { margin-top: var(--space-4); }
+.change-pin button { justify-self: start; }
+
+@media (min-width: 760px) {
+  .personal-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr);
+    gap: clamp(2rem, 5vw, 4rem);
+  }
+  .personal-layout > div + div {
+    border-left: 1px solid var(--line);
+    padding-left: clamp(2rem, 5vw, 4rem);
+  }
+}

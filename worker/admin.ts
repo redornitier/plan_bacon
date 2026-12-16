@@ -2,7 +2,8 @@ import { charLength, cleanName, normalizeName } from '../shared/domain';
 import { requireMember } from './accounts';
 import type { Env } from './env';
 import { HttpError } from './errors';
-import { groupScope } from './group';
+import { groupScope, pringueActivo } from './group';
+import { estadoValoracion, incidenciasAdmin, invalidarValoracion, resolverIncidencia } from './pringue';
 
 type Body = Record<string, unknown>;
 type Entity = 'platos' | 'restaurantes';
@@ -43,6 +44,23 @@ function reviseMenus(db: D1Database, dish: string, nextArchived?: boolean) {
 }
 function positiveOrZero(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
+async function removeReview(env: Env, id: string, body: Body) {
+  const { plato_id: dish, autor_id: author, actualizada_en: updated } = body;
+  if (!Number.isSafeInteger(Number(id)) || typeof dish !== 'string' || !dish ||
+      typeof author !== 'string' || !author || typeof updated !== 'string' || !updated) {
+    throw new HttpError(400, 'Abre la valoración que quieres borrar y revisa la confirmación.');
+  }
+  const db = env.DB;
+  // Replies, votes and notifications cascade. Pringue uses a text source, without a foreign key.
+  await db.batch([
+    checked(db, `SELECT 1 FROM opiniones o JOIN platos d ON d.id=o.plato_id
+      WHERE o.id=? AND o.plato_id=? AND o.perfil_id=? AND o.actualizada_en=? AND ${dishScope}`,
+      id, dish, author, updated, env.RESTAURANT_ID),
+    db.prepare("DELETE FROM pringue WHERE tipo='valoracion' AND origen=?").bind(id),
+    db.prepare('DELETE FROM opiniones WHERE id=?').bind(id),
+  ]);
 }
 
 async function remove(env: Env, entity: Entity, id: string, body: Body) {
@@ -87,12 +105,15 @@ async function merge(env: Env, source: string, destination: unknown) {
       ON CONFLICT(restaurante_id,nombre_normalizado) DO NOTHING`).bind(source),
     db.prepare('UPDATE platos_alias SET plato_id=? WHERE plato_id=?').bind(destination, source),
     db.prepare('UPDATE menu_platos SET plato_id=? WHERE plato_id=?').bind(destination, source),
+    db.prepare(`INSERT INTO platos_silenciados(perfil_id,plato_id)
+      SELECT perfil_id,? FROM platos_silenciados WHERE plato_id=?
+      ON CONFLICT(perfil_id,plato_id) DO NOTHING`).bind(destination, source),
     db.prepare('UPDATE opiniones SET plato_id=? WHERE plato_id=?').bind(destination, source),
     db.prepare('DELETE FROM platos WHERE id=?').bind(source),
   ]);
 }
 
-async function changeName(env: Env, entity: Entity, id: string, body: Body) {
+async function changeName(env: Env, entity: Entity, id: string, body: Body, editor: string) {
   const name = nameFrom(body, entity === 'restaurantes' ? 120 : 80);
   let result;
   if (entity === 'restaurantes') {
@@ -106,8 +127,20 @@ async function changeName(env: Env, entity: Entity, id: string, body: Body) {
       if (found) throw new HttpError(409, 'Ya hay un restaurante con ese nombre.');
     }
   } else {
-    result = await env.DB.prepare(`UPDATE platos SET nombre=?, nombre_normalizado=? WHERE id=? AND ${dishScope}`)
-      .bind(name, normalizeName(name), id, env.RESTAURANT_ID).run();
+    if (body.causa !== undefined && body.causa !== 'carta' && body.causa !== 'error') {
+      throw new HttpError(400, 'Indica si el nombre era erróneo o ha cambiado la carta.');
+    }
+    const db = env.DB;
+    const writes: D1PreparedStatement[] = [];
+    if (typeof body.nombre_esperado === 'string') {
+      writes.push(checked(db, `SELECT 1 FROM platos WHERE id=? AND ${dishScope} AND nombre IN (?,?)`,
+        id, env.RESTAURANT_ID, body.nombre_esperado, name));
+    }
+    writes.push(db.prepare(`UPDATE platos SET autor_nombre=CASE WHEN nombre<>? THEN ? ELSE autor_nombre END,
+      cambio_de_carta=?, nombre=?, nombre_normalizado=? WHERE id=? AND ${dishScope}`)
+      .bind(name, editor, Number(body.causa==='carta'), name, normalizeName(name), id, env.RESTAURANT_ID));
+    const results = await db.batch(writes);
+    result = results[results.length-1];
   }
   if (!result.meta.changes) throw missing(entity);
 }
@@ -129,6 +162,21 @@ async function archive(env: Env, entity: Entity, id: string, archived: boolean) 
 export async function adminRoute(request: Request, env: Env, path: string, readJson: () => Promise<Body>) {
   const member = await requireMember(request, env);
   if (!member.administrador) throw new HttpError(403, 'Solo la persona administradora puede gestionar el catálogo.');
+  if (path === '/api/admin/ajustes/pringue' && request.method === 'PUT') {
+    const { activo } = await readJson();
+    if (typeof activo !== 'boolean') throw new HttpError(400, 'Indica si el Pringue está activado.');
+    await env.DB.prepare(`INSERT INTO ajustes_grupo(grupo_id,pringue_activo) VALUES(${groupScope},?)
+      ON CONFLICT(grupo_id) DO UPDATE SET pringue_activo=excluded.pringue_activo`)
+      .bind(env.RESTAURANT_ID, Number(activo)).run();
+    return reply({ pringue_activo: activo });
+  }
+  if ((path.startsWith('/api/admin/pringue/') || /^\/api\/admin\/opiniones\/\d+\/(pringue|invalidar)$/.test(path))
+      && !await pringueActivo(env)) throw new HttpError(404, 'Esta función está desactivada.');
+  if (request.method === 'GET' && path === '/api/admin/pringue/incidencias') return reply(await incidenciasAdmin(env));
+  const reviewState = path.match(/^\/api\/admin\/opiniones\/(\d+)\/pringue$/);
+  if (request.method === 'GET' && reviewState) {
+    return reply(await estadoValoracion(env, Number(reviewState[1])));
+  }
   if (request.method === 'GET' && path === '/api/admin/catalogo') {
     const [restaurants, dishes] = await env.DB.batch([
       env.DB.prepare(`${restaurantList} ORDER BY r.nombre COLLATE NOCASE, r.id`).bind(env.RESTAURANT_ID),
@@ -138,6 +186,16 @@ export async function adminRoute(request: Request, env: Env, path: string, readJ
   }
   if (request.method !== 'POST') throw new HttpError(404, 'No encontramos esa acción.');
   const body = await readJson();
+  const opinion = path.match(/^\/api\/admin\/opiniones\/(\d+)\/invalidar$/);
+  if (opinion) {
+    await invalidarValoracion(env, Number(opinion[1]), body.motivo, body.version);
+    return reply({ ok: true });
+  }
+  const incident = path.match(/^\/api\/admin\/pringue\/incidencias\/(\d+)$/);
+  if (incident) {
+    await resolverIncidencia(env, Number(incident[1]), body.decision, body.version);
+    return reply({ ok: true });
+  }
   if (path === '/api/admin/restaurantes') {
     const name = nameFrom(body, 120);
     const id = crypto.randomUUID();
@@ -148,12 +206,17 @@ export async function adminRoute(request: Request, env: Env, path: string, readJ
     if (!result.meta.changes) throw new HttpError(409, 'Ya hay un restaurante con ese nombre.');
     return reply({ id }, 201);
   }
-  const match = path.match(/^\/api\/admin\/(platos|restaurantes)\/([\w-]+)\/(nombre|archivar|restaurar|eliminar|unir)$/);
-  if (!match) throw new HttpError(404, 'No encontramos esa acción.');
-  const [, target, id, action] = match;
-  const entity = target as Entity;
+  const deletion = path.match(/^\/api\/admin\/opiniones\/([1-9]\d*)\/eliminar$/);
   try {
-    if (action === 'nombre') await changeName(env, entity, id, body);
+    if (deletion) {
+      await removeReview(env, deletion[1], body);
+      return reply({ ok: true });
+    }
+    const match = path.match(/^\/api\/admin\/(platos|restaurantes)\/([\w-]+)\/(nombre|archivar|restaurar|eliminar|unir)$/);
+    if (!match) throw new HttpError(404, 'No encontramos esa acción.');
+    const [, target, id, action] = match;
+    const entity = target as Entity;
+    if (action === 'nombre') await changeName(env, entity, id, body, member.id);
     else if (action === 'archivar' || action === 'restaurar') await archive(env, entity, id, action === 'archivar');
     else if (action === 'eliminar') await remove(env, entity, id, body);
     else if (entity === 'platos') await merge(env, id, body.destino_id);
@@ -161,6 +224,7 @@ export async function adminRoute(request: Request, env: Env, path: string, readJ
   } catch (error) {
     const message = String(error);
     if (message.includes('admin_ficha_cambiada')) {
+      if (deletion) throw new HttpError(409, 'La valoración ha cambiado o ya no está disponible. Actualiza la ficha para revisarla.');
       throw new HttpError(409, 'La selección ha cambiado o ya no está disponible. Actualiza la lista y revisa la operación.');
     }
     if (message.includes('menu_nombre_ocupado') || message.includes('UNIQUE constraint failed: platos.')) {

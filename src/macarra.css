@@ -1,215 +1,119 @@
-.macarra {
-  --paper: #fff6e3;
-  --ink: #1d1915;
-  --muted: #655a4f;
-  --line: #d7c9b3;
-  --rust: #b52c1d;
-  --gold: #ffda72;
-  --display: Impact, Haettenschweiler, 'Arial Narrow', 'DM Sans', sans-serif;
-  min-height: 100svh;
-  background: var(--paper);
-  color: var(--ink);
-}
-
-.macarra .site-header {
-  padding-block: 14px;
-  border-bottom: 2px solid var(--ink);
-}
-
-.macarra .brand { min-width: 0; }
-.macarra .brand img.brand-logo { display: block; width: 125px; max-width: 100%; height: auto; }
-
-.macarra .site-header > .text-button {
-  min-height: 44px;
-  padding: 11px 15px;
-  border: 1px solid var(--ink);
-  border-radius: 5px;
-  background: #fffaf1;
-  color: var(--ink);
-  font-weight: 700;
-}
-
-.macarra .account-menu { max-width: 55%; overflow-wrap: anywhere; }
-.macarra .account-menu > div {
-  margin-top: 5px;
-  border: 1px solid var(--ink);
-  border-radius: 5px;
-  background: #fffaf1;
-  box-shadow: 3px 3px var(--ink);
-}
-
-.macarra h1,
-.macarra .section-line h2,
-.macarra .empty h2,
-.macarra .daily-menu legend {
-  font-family: var(--display);
-  font-style: italic;
-  font-weight: 900;
-  font-synthesis: weight style;
-  line-height: 1.06;
-  letter-spacing: -.035em;
-}
-
-.macarra h1 { text-wrap: balance; }
-.macarra .catalog-title-row h1 { text-transform: uppercase; font-size: clamp(2.3rem, 5.7vw, 3.8rem); }
-.macarra .title-dot { color: var(--rust); }
-.macarra .eyebrow { color: var(--rust); letter-spacing: .12em; }
-
-.macarra .catalog-add,
-.macarra .primary {
-  border: 1.5px solid var(--ink);
-  border-radius: 5px;
-  background: var(--rust);
-  color: #fffaf1;
-  box-shadow: 2px 2px var(--ink);
-  font-weight: 700;
-}
-
-.macarra .secondary,
-.macarra .menu-choices button {
-  border-color: var(--ink);
-  border-radius: 5px;
-  background: #fffaf1;
-  color: var(--ink);
-}
-
-.macarra :is(button, a, input, select, textarea, summary):focus-visible {
-  outline: 3px solid var(--rust);
-  outline-offset: 3px;
-}
-
-.macarra :is(input:not([type="checkbox"]):not([type="file"]), select, textarea) {
-  border-radius: 5px;
-}
-
-.macarra .catalog-search input {
-  border: 1.5px solid var(--ink);
-  background: #fffcf5;
-}
-
-.macarra .catalog-search > svg { color: var(--ink); }
-.macarra .catalog-menu-filter input,
-.macarra .remember-login input { accent-color: var(--rust); }
-
-.macarra .catalog-count { font-weight: 700; }
-
-.macarra .catalog-card,
-.macarra .catalog-photo,
-.macarra .opinion { border-radius: 7px; }
-
-.macarra .catalog-card {
-  border: 1.5px solid var(--ink);
-  background: #fffcf5;
-  box-shadow: 2px 2px var(--ink);
-}
-
-.macarra .catalog-photo {
-  border-bottom: 1.5px solid var(--ink);
-  border-radius: 5px 5px 0 0;
-  background: #f1e4ca;
-}
-
-.macarra .catalog-card-copy { padding: 10px 10px 12px; }
-.macarra .catalog-card h2 {
-  font-family: 'DM Sans', sans-serif;
-  font-weight: 700;
-  line-height: 1.18;
-  letter-spacing: -.025em;
-}
-
-.macarra .catalog-rating { align-items: center; }
-.macarra .catalog-score,
-.macarra .detail-meta .rating-number,
-.macarra .opinion-top .rating-number {
-  display: inline-block;
-  padding: .13em .35em;
-  border-radius: 3px;
-  background: var(--ink);
-  color: #fffaf1;
-  font-weight: 700;
-  line-height: 1.12;
-  font-variant-numeric: tabular-nums;
-}
-
-.macarra .rating-number small { color: inherit; }
-.macarra .catalog-reviews { padding-left: 0; border: 0; }
-.macarra .catalog-badge {
-  left: 7px;
-  top: 8px;
-  border: 1px solid var(--ink);
-  border-radius: 4px;
-  background: var(--gold);
-  color: var(--ink);
-  box-shadow: 1px 2px var(--ink);
-  transform: rotate(-3deg);
-  font-weight: 700;
-}
-
-.macarra .catalog-badge svg { fill: currentColor; }
-.macarra .catalog-card.is-outstanding .catalog-score {
-  background: var(--gold);
-  color: var(--ink);
-  box-shadow: inset 0 0 0 1px var(--ink);
-}
-
-.macarra .catalog-menu-badge {
-  border-radius: 3px;
-  background: #f8dcce;
-  color: #732317;
-}
-
-.macarra .empty,
-.macarra .review-callout,
-.macarra .account-confirm {
-  border-radius: 6px;
-  background: #faead2;
-  border-color: var(--line);
-}
-
-.macarra .review-callout { border-inline-start: 4px solid var(--rust); }
-.macarra .review-callout strong { font-size: 1rem; }
-.macarra .opinion { border-color: var(--line); background: #fffcf5; }
-.macarra .avatar { border-color: var(--ink); background: var(--gold); color: var(--ink); font-weight: 700; }
-.macarra .back-link { color: var(--rust); font-weight: 700; }
-
-.macarra footer {
+/* Identidad y navegación compartida */
+.site-header { border-bottom: 1px solid var(--ink); background: var(--paper); }
+.header-inner, .macarra footer {
+  display: flex;
   align-items: center;
-  border-top: 2px solid var(--ink);
-  color: var(--muted);
-  font-size: .75rem;
+  justify-content: space-between;
+  gap: var(--space-4);
+  max-width: var(--page-width);
+  width: 100%;
+  margin-inline: auto;
+  padding-inline: var(--gutter);
 }
-
-.macarra footer > :first-child {
-  display: inline-flex;
-  gap: 9px;
+.header-inner { min-height: 76px; padding-block: 4px; }
+.brand { display: flex; align-items: center; min-width: 0; min-height: 44px; padding-block: 3px; }
+.brand-logo { display: block; width: 120px; max-width: 100%; height: auto; }
+.header-actions, .account-toggle, .nav-links, .nav-links a, .account-options a {
+  display: flex;
   align-items: center;
-  color: var(--ink);
-  font-weight: 700;
 }
-
-.macarra footer > :first-child::before {
+.header-actions { gap: var(--space-3); }
+.header-login { padding-block: .4rem; border-color: var(--ink); background: transparent; padding-inline: 1.1rem; }
+.main-nav { align-self: stretch; display: flex; }
+.nav-links { align-items: stretch; column-gap: clamp(16px, 2.4vw, 40px); }
+.nav-links a, .account-options a {
+  min-height: var(--target);
+  gap: var(--space-2);
+  font-size: .9375rem;
+  font-weight: 650;
+}
+.nav-links a { position: relative; }
+.nav-links a[aria-current], .inbox-shortcut[aria-current] { color: var(--rust); }
+.nav-links a[aria-current]::after {
   content: '';
-  width: 26px;
-  height: 26px;
-  flex-shrink: 0;
-  background: url('/brand/loncha.svg') center / contain no-repeat;
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 3px;
+  background: currentColor;
 }
-
+.inbox-shortcut, .account-menu { position: relative; }
+.notification-count {
+  min-width: 21px;
+  padding: 2px 4px;
+  border-radius: 20px;
+  font-weight: 750;
+  font-size: .75rem;
+  color: white;
+  text-align: center;
+  line-height: 1.4;
+  background: var(--rust);
+}
+.inbox-shortcut .notification-count { position: absolute; top: -1px; right: -3px; }
+.account-toggle { gap: 5px; background: none; border: 0; border-radius: var(--radius); padding: 0; min-height: var(--target); }
+.account-toggle .avatar { width: 40px; height: 40px; font-size: 1.125rem; }
+.account-toggle[aria-expanded=true] > svg { transform: rotate(180deg); }
+.nav-toggle { display: none; }
+.account-options, .catalog-popover {
+  position: absolute;
+  z-index: 8;
+  inset: calc(100% + 6px) 0 auto auto;
+  max-height: calc(100dvh - 100px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  width: min(18rem, 100vw - 2 * var(--gutter));
+  padding: var(--space-2);
+  background: var(--surface);
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-menu);
+}
+.account-options > strong { display: block; padding: var(--space-3); overflow-wrap: anywhere; border-bottom: 1px solid var(--line); }
+.account-options > :is(a, button), .catalog-add-options a { padding: .65rem .75rem; border-radius: var(--radius-sm); }
+.account-options > button { border-top: 1px solid var(--line); width: 100%; justify-content: start; border-radius: 0; }
+.macarra footer {
+  border-top: 1px solid var(--line);
+  padding-block: var(--space-5) max(var(--space-5), env(safe-area-inset-bottom));
+  font-size: var(--size-meta);
+  color: var(--muted);
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.macarra footer > span:first-child { display: inline-flex; gap: .6rem; align-items: center; font-weight: 600; }
+.macarra footer > span:first-child::before {
+  content: ''; width: 24px; height: 28px; flex-shrink: 0; background: url('/brand/loncha.svg') center / contain no-repeat;
+}
 @media (hover: hover) {
-  .macarra .catalog-add:hover,
-  .macarra .primary:not(:disabled):hover { background: #952418; }
-
-  .macarra .site-header > .text-button:hover,
-  .macarra .secondary:not(:disabled):hover { background: #f6e6cb; }
-  .macarra .account-menu summary:hover .avatar { box-shadow: 0 0 0 2px var(--ink); }
+  .nav-links a:hover, .account-toggle:hover { color: var(--rust); }
+  .account-options > a:hover, .catalog-add-options a:hover { background: var(--tint); }
 }
-
-@media (max-width: 600px) {
-  .macarra .site-header { padding: 8px 16px; }
-  .macarra .brand img.brand-logo { width: 97px; }
-  .macarra .catalog-title-row { gap: 10px; }
-  .macarra .catalog-title-row h1 { font-size: clamp(1.65rem, 6vw, 2.15rem); }
-  .macarra .catalog-card-copy { padding: 8px 8px 10px; }
-  .macarra .catalog-score { font-size: 1rem; }
-  .macarra footer { align-items: flex-start; gap: 5px; }
+@media (max-width: 54rem) {
+  .header-inner { position: relative; gap: 6px; min-height: 64px; }
+  .header-actions { gap: var(--space-1); margin-left: auto; }
+  .brand-logo { width: 100px; }
+  .header-login { padding-inline: clamp(8px, 3vw, 14px); white-space: nowrap; }
+  .main-nav { order: 1; align-self: center; }
+  .nav-toggle { display: inline-flex; }
+  .nav-links {
+    display: none;
+    position: absolute;
+    top: 100%;
+    inset-inline: 0;
+    z-index: 8;
+    max-height: calc(100dvh - 72px);
+    overflow: auto;
+    background: var(--paper);
+    border-block: 1px solid var(--ink);
+    box-shadow: var(--shadow-menu);
+    padding: var(--space-2) var(--gutter);
+  }
+  .nav-links[data-open=true] { display: grid; }
+  .nav-links a { padding-block: .6rem; }
+  .nav-links a[aria-current]::after { display: none; }
+  .account-menu { position: static; }
+  .account-options { right: var(--gutter); }
+}
+@media (max-width: 24rem) {
+  .account-toggle > svg { display: none; }
+  .account-toggle { min-width: var(--target); justify-content: center; }
+  .header-login > svg { display: none; }
 }

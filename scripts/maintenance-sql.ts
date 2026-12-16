@@ -16,7 +16,7 @@ export function addRestaurantSql(value: string, id: string = crypto.randomUUID()
 }
 export function renameDishSql(id: string, value: string) {
   const cleaned = name(value);
-  return `UPDATE platos SET nombre = ${literal(cleaned)}, nombre_normalizado = ${literal(normalizeName(cleaned))} WHERE id = ${literal(id)} AND restaurante_id IN (SELECT id FROM restaurantes WHERE grupo_id = 'plan-bacon');\nSELECT id, nombre FROM platos WHERE id = ${literal(id)};`;
+  return `UPDATE platos SET nombre = ${literal(cleaned)}, nombre_normalizado = ${literal(normalizeName(cleaned))}, autor_nombre=NULL, cambio_de_carta=0 WHERE id = ${literal(id)} AND nombre <> ${literal(cleaned)} AND restaurante_id IN (SELECT id FROM restaurantes WHERE grupo_id = 'plan-bacon');\nSELECT id, nombre FROM platos WHERE id = ${literal(id)};`;
 }
 export function inspectDishSql(id: string) {
   return `SELECT d.id, d.nombre, d.nombre_normalizado, o.id opinion_id, p.nombre_visible, o.valoracion, o.comentario, o.foto_clave, o.creada_en, o.actualizada_en FROM platos d LEFT JOIN opiniones o ON o.plato_id = d.id LEFT JOIN perfiles p ON p.id = o.perfil_id WHERE d.id = ${literal(id)} ORDER BY o.creada_en DESC, o.id DESC;`;

@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { nextRepertoire, ratingPhrase } from './ratingCopy';
+import { Icon } from './Icon';
 
 const ratingKeys = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown', ' ', 'Enter'];
 
@@ -16,12 +17,14 @@ interface Props {
 export function RatingSlider({ dishName, value, onChange, invalid, disabled, dedicated = false }: Props) {
   const [repertoire, setRepertoire] = useState(() => nextRepertoire());
   const [glint, setGlint] = useState(0);
+  const [adjusting, setAdjusting] = useState(false);
   const keyboardAt = useRef<number | null>(null);
   const phrase = value === null ? null : ratingPhrase(value, repertoire);
   const fraction = ((value ?? 50) - 1) / 99;
 
   function startGesture() {
     if (disabled) return;
+    setAdjusting(false);
     setRepertoire(previous => nextRepertoire(previous));
   }
   function choose(next: number) {
@@ -31,6 +34,13 @@ export function RatingSlider({ dishName, value, onChange, invalid, disabled, ded
   }
   function showGlint() {
     if (!disabled) setGlint(previous => previous + 1);
+  }
+
+  function adjust(delta: 1 | -1) {
+    if (value === null || disabled) return;
+    setAdjusting(true);
+    choose(Math.min(100, Math.max(1, value + delta)));
+    showGlint();
   }
 
   return <section className="rating-slider" aria-label="Tu puntuación del plato">
@@ -48,8 +58,14 @@ export function RatingSlider({ dishName, value, onChange, invalid, disabled, ded
       <div className="bacon-stage">
         <div className="bacon-score">
           <div className="bacon-plate" aria-hidden="true"/>
-          <output htmlFor="rating" aria-live="off">{value ?? '—'}</output>
+          <output htmlFor="rating" aria-live={adjusting ? 'polite' : 'off'}>{value ?? '—'}</output>
         </div>
+        {dedicated && value !== null && <div className="rating-adjust">
+          <button type="button" aria-label="Restar un punto" disabled={disabled || value === 1}
+            onClick={() => adjust(-1)}><Icon name="minus"/></button>
+          <button type="button" aria-label="Sumar un punto" disabled={disabled || value === 100}
+            onClick={() => adjust(1)}><Icon name="plus"/></button>
+        </div>}
       </div>
       <div className="bacon-slider-area">
         <div className="bacon-slider-wrap">

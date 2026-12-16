@@ -17,5 +17,6 @@
   "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "plan-bacon-photos", "remote": false }],
   "images": { "binding": "IMAGES", "remote": false },
   "vars": { "RESTAURANT_ID": "el-volante" },
+  "triggers": { "crons": ["* * * * *"] },
   "observability": { "enabled": true }
 }

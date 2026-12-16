@@ -1,14 +1,27 @@
-.admin-people .people-list { overflow-wrap: anywhere; }
-.admin-people .person-actions summary {
-  width: fit-content;
-  min-height: 44px;
-  padding-block: 12px;
+.person-actions summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--target);
+  list-style: none;
+  font-weight: 700;
+  font-size: var(--size-small);
   color: var(--rust);
-  font-weight: 600;
-  cursor: pointer;
 }
-.admin-people .person-actions summary:focus-visible { outline: 3px solid var(--rust); outline-offset: 2px; }
-.admin-people .person-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
-.admin-people .person-buttons .text-button { margin: 0; }
-.admin-people .account-confirm h3 { margin: 0; }
-.admin-people .account-confirm p { margin: 0; }
+.person-actions summary::-webkit-details-marker { display: none; }
+.person-identity {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  color: var(--ink);
+  font-weight: 400;
+}
+.person-identity .avatar { width: 2.25rem; height: 2.25rem; }
+.admin-people .account-confirm button { margin-top: var(--space-3); }
+@container (max-width: 16rem) {
+  .person-actions summary { flex-wrap: wrap; }
+  .person-identity { flex-basis: 100%; }
+  .person-identity .avatar { display: none; }
+}

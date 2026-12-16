@@ -2,6 +2,8 @@
 
 La carpeta que se sube a GitHub es `plan-bacon`, que contiene este README, `src`, `worker` y `package.json`. No subir la carpeta superior del proyecto de ChatGPT, su espejo de fuentes ni el ZIP antiguo.
 
+Para abrir otro chat en el mismo PC, selecciona el proyecto local **Plan Bacon** en Codex. Comparte la carpeta de código con el proyecto de ChatGPT. El [documento de contexto](CONTEXTO.md) reúne las decisiones que conviene conocer aunque el historial de chats sea distinto.
+
 ## Repositorio conectado
 
 - URL: https://github.com/redornitier/plan_bacon
@@ -17,7 +19,7 @@ GitHub Actions comprueba tipos, pruebas y compilación. El flujo no publica en C
 ## Preparar el segundo ordenador
 
 1. Instalar Git, Node 22.22.1 (indicado en `.nvmrc`) y pnpm 11.25.0 (indicado en `package.json`). Instalar Codex e iniciar sesión en la cuenta que corresponda.
-2. Clonar el repositorio privado, entrar en la carpeta y arrancar:
+2. Comprobar en el primer equipo qué cambios se han subido a GitHub. La clonación solo incluye lo que se haya subido, aunque la web ya muestre mejoras más recientes. Clonar el repositorio, entrar en la carpeta y arrancar.
 
    ```sh
    git clone git@github.com:redornitier/plan_bacon.git plan-bacon
@@ -28,22 +30,19 @@ GitHub Actions comprueba tipos, pruebas y compilación. El flujo no publica en C
    ```
 
 3. Abrir `http://127.0.0.1:5173` y añadir esa carpeta como proyecto en Codex.
-4. En un chat nuevo, pedir: «Lee AGENTS.md y docs/ESTADO.md; continúa desde el estado documentado del proyecto».
+4. Abrir un chat dentro del proyecto. [AGENTS.md](../AGENTS.md) indica que se empiece por [el contexto](CONTEXTO.md) y [las últimas novedades](ESTADO.md).
 
 La base y las fotos locales empiezan vacías en cada ordenador. La web publicada mantiene los datos compartidos del equipo en Cloudflare.
 
 ## Cada vez que cambies de ordenador
 
-Al empezar, comprobar que no hay cambios pendientes y descargar la última versión:
+Al empezar, revisar `git status`. Si hay cambios locales o las ramas han divergido, revisarlos antes de descargar nada. Evitar `reset --hard` y las subidas forzadas. Con la carpeta limpia y las ramas compatibles, actualizar la copia local.
 
 ```sh
-git status
 git pull --ff-only
 pnpm install --frozen-lockfile
 pnpm db:migrate
 ```
-
-Si Git indica cambios locales o que las ramas han divergido, parar y pedir a Codex que los revise: no usar `reset --hard`, ni forzar una subida para resolverlo.
 
 Antes de marcharte, comprobar los cambios, ejecutar las verificaciones pertinentes, actualizar `docs/ESTADO.md` si cambió el comportamiento o quedaron pendientes y guardar/subir:
 

@@ -7,6 +7,9 @@ import sharp from 'sharp';
 import { addProfileSql, addRestaurantSql, renameDishSql } from '../scripts/maintenance-sql';
 import { newPin, pinVerifier } from '../shared/pin';
 import { normalizeName, MAX_PHOTO_BYTES } from '../shared/domain';
+import type { CuentaPringue } from '../shared/pringue';
+import type { ReviewInteraction, ReviewReply, ReviewThreadData, SavedReply } from '../shared/reviewThread';
+import { leerPringue, progreso } from '../worker/pringue';
 
 let mf: Miniflare;
 let db: Awaited<ReturnType<Miniflare['getD1Database']>>;
@@ -68,6 +71,10 @@ before(async () => {
     assert.equal(login.status,200);
     cookies.set(id,login.headers.get('set-cookie')!.split(';')[0]);
   }
+  // The legacy scoring scenarios below exercise the explicitly enabled feature.
+  const baseline = await (await request('/api/config')).json() as {pringue_activo:boolean};
+  assert.equal(baseline.pringue_activo,false);
+  await db.prepare("INSERT INTO ajustes_grupo(grupo_id,pringue_activo) VALUES('plan-bacon',1)").run();
   jpeg = await sharp({ create: { width: 1800, height: 1200, channels: 3, background: '#bb7744' } }).withExif({ IFD0: { Artist: 'PRIVATE METADATA', ImageDescription: 'GPS should not survive' } }).jpeg().toBuffer();
   png = await sharp({ create: { width: 600, height: 900, channels: 4, background: '#668844' } }).png().toBuffer();
   webp = await sharp(png).resize({ height: 210 }).webp().toBuffer();
@@ -526,7 +533,10 @@ test('Profile likes are idempotent, tied to the signed-in sender, and visible on
     const response = await request(profilePath, undefined, actor);
     assert.equal(response.status, 200);
     assert.match(response.headers.get('cache-control') ?? '', /no-store/i);
-    assert.deepEqual(await response.json(), { perfil: recipient, me_gusta: liked });
+    const { nivel_pringue, titulos, ...body } = await response.json() as import('../shared/domain').PublicProfile;
+    assert.ok(nivel_pringue);
+    assert.ok(Array.isArray(titulos));
+    assert.deepEqual(body, { perfil: recipient, me_gusta: liked });
   };
   const inbox = async (actor: string, query = '') => {
     const response = await request(privatePath + query, undefined, actor);
@@ -797,8 +807,11 @@ test('Administration: people can be renamed, archived, restored, and removed whi
   const after = await detail(id);
   const author = after.opiniones[0].perfil_id;
   assert.notEqual(author, person.id);
-  assert.deepEqual(after.opiniones, [{ ...before.opiniones[0], perfil_id: author, nombre_visible: 'Persona eliminada',
+  const { nivel_pringue, ...opinionBeforeDeletion } = before.opiniones[0];
+  assert.ok(nivel_pringue);
+  assert.deepEqual(after.opiniones, [{ ...opinionBeforeDeletion, perfil_id: author, nombre_visible: 'Persona eliminada',
     avatar_url: null, perfil_disponible: false }]);
+  assert.equal(await db.prepare('SELECT COUNT(*) total FROM pringue WHERE perfil_id=?').bind(person.id).first('total'),0);
   assert.equal((await request('/api/perfiles/' + person.id)).status, 404);
   assert.equal((await request('/api/perfiles/' + author)).status, 404);
   assert.equal(after.plato.creado_por, author);
@@ -845,4 +858,576 @@ test('Withdrawing a daily menu preserves the catalog and rejects stale edits and
   assert.equal((await change('PUT', { fecha, revision: after.revision, platos: [alias] })).status, 200);
   assert.equal((await change('DELETE', receipt)).status, 409);
   assert.deepEqual((await menu()).platos, [alias]);
+});
+
+const inboxPath = '/api/mi-perfil/notificaciones';
+async function newMember(id: string) {
+  await db.exec(addProfileSql(id, id).replaceAll('\n', ' '));
+  const pin = newPin();
+  await db.prepare('INSERT INTO accesos(perfil_id,verificador) VALUES(?,?)').bind(id, await pinVerifier(pin)).run();
+  const response = await signIn(id, pin);
+  assert.equal(response.status, 200);
+  cookies.set(id, response.headers.get('set-cookie')!.split(';')[0]);
+  return id;
+}
+async function inboxFor(owner: string) {
+  const response = await request(inboxPath, undefined, owner);
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('cache-control') ?? '', /private, no-store/);
+  const inbox = await response.json() as import('../shared/notifications').Inbox;
+  assert.equal(inbox.perfil_id, owner);
+  const summary = await (await request(inboxPath + '/resumen', undefined, owner)).json() as { nuevas: number };
+  assert.equal(summary.nuevas, inbox.avisos.filter(item => item.nueva).length);
+  return inbox;
+}
+const openNotice = (owner: string, id: number, claim = owner) =>
+  request(inboxPath + '/' + id + '/abrir', jsonPost({ perfil_id: claim }), owner);
+
+test('Avisos privados: un me gusta genera un aviso, solo su dueño puede abrirlo y retirarlo elimina el aviso', async () => {
+  const owner = await newMember('avisos-corazones');
+  const like = (method: 'PUT' | 'DELETE') => request('/api/perfiles/' + owner + '/me-gusta',
+    { ...jsonPost({ perfil_id: 'alexandre' }), method }, 'alexandre');
+  assert.equal((await request(inboxPath)).status, 401);
+  assert.equal((await request(inboxPath + '/resumen')).status, 401);
+  assert.equal((await request(inboxPath + '?perfil=' + owner, undefined, 'alexandre')).status, 403);
+  await Promise.all([like('PUT'), like('PUT')]);
+  const { avisos } = await inboxFor(owner);
+  assert.equal(avisos.length, 1);
+  assert.equal(avisos[0].tipo, 'me_gusta');
+  assert.equal(avisos[0].nueva, true);
+  assert.equal(avisos[0].autor, 'Alexandre');
+  const id = avisos[0].id;
+  assert.equal((await openNotice('alexandre', id)).status, 404);
+  assert.equal((await openNotice('alexandre', id, owner)).status, 403);
+  assert.equal((await inboxFor(owner)).avisos[0].nueva, true);
+  assert.deepEqual(await (await openNotice(owner, id)).json(), { destino: '/mi-perfil/me-gusta' });
+  assert.equal((await inboxFor(owner)).avisos[0].nueva, false);
+  assert.equal((await like('PUT')).status, 200);
+  assert.equal((await inboxFor(owner)).avisos[0].nueva, false);
+  assert.equal((await like('DELETE')).status, 200);
+  assert.deepEqual((await inboxFor(owner)).avisos, []);
+  assert.equal((await openNotice(owner, id)).status, 404);
+  await like('PUT');
+  assert.ok((await inboxFor(owner)).avisos[0].id > id);
+});
+
+test('Avisos de valoraciones: ficha exacta, agrupación, lecturas concurrentes, ediciones, reintentos y silencio', async () => {
+  const owner = await newMember('avisos-platos');
+  const dishName = 'Plato de avisos';
+  const dishId = (await (await create(dishName)).json() as any).plato.id as string;
+  const otherDishId = 'otra-ficha-avisos';
+  await db.exec(addRestaurantSql('Otro local de avisos', 'avisos-segundo-local').replaceAll('\n', ' '));
+  await db.prepare(`INSERT INTO platos(id,restaurante_id,nombre,nombre_normalizado,creado_por)
+    VALUES(?,'avisos-segundo-local',?,?,?)`).bind(otherDishId, dishName, normalizeName(dishName), owner).run();
+  const postReview = async (actor: string, id = dishId, body = form(actor, '80', jpeg)) => {
+    const response = await request(`/api/platos/${id}/opiniones`, { method: 'POST', body }, actor);
+    assert.equal(response.status, 200);
+    return (await response.json() as { opinion: { id: number } }).opinion.id;
+  };
+  await postReview(owner, otherDishId);
+  await postReview('alexandre');
+  assert.deepEqual((await inboxFor(owner)).avisos, []);
+  await postReview(owner);
+  await postReview(owner);
+  assert.deepEqual((await inboxFor(owner)).avisos, []);
+  const body = form('alexandre', '76', jpeg);
+  const firstOpinion = await postReview('alexandre', dishId, body);
+  assert.equal(await postReview('alexandre', dishId, body), firstOpinion);
+  const first = (await inboxFor(owner)).avisos[0];
+  assert.ok(first.tipo === 'valoracion' && first.total === 1 && first.nueva && first.plato_id === dishId);
+  const edit = await request(`/api/platos/${dishId}/opiniones/${firstOpinion}`, { method: 'PUT', body: form('alexandre', '90') }, 'alexandre');
+  assert.equal(edit.status, 200);
+  assert.deepEqual((await inboxFor(owner)).avisos, [first]);
+
+  const nextOpinion = await postReview('jorge');
+  const grouped = (await inboxFor(owner)).avisos;
+  assert.ok(grouped.length === 1 && grouped[0].tipo === 'valoracion' && grouped[0].total === 2);
+  assert.deepEqual(await (await openNotice(owner, first.id)).json(), { destino: `/platos/${dishId}/opiniones/${firstOpinion}` });
+  const after = (await inboxFor(owner)).avisos;
+  assert.equal(after.length, 2);
+  assert.ok(after[0].tipo === 'valoracion' && after[0].nueva && after[0].total === 1);
+  assert.equal(after[1].nueva, false);
+  assert.deepEqual(await (await openNotice(owner, after[0].id)).json(), { destino: `/platos/${dishId}/opiniones/${nextOpinion}` });
+
+  await postReview('jorge');
+  const mute = (method: 'PUT' | 'DELETE') => request(inboxPath + '/silencios/' + dishId,
+    { ...jsonPost({ perfil_id: owner }), method }, owner);
+  assert.equal((await mute('PUT')).status, 200);
+  const silenced = await inboxFor(owner);
+  assert.equal(silenced.silenciados[0].id, dishId);
+  assert.ok(silenced.avisos.every(item => !item.nueva));
+  await postReview('jorge');
+  assert.deepEqual(await inboxFor(owner), silenced);
+  assert.equal((await mute('DELETE')).status, 200);
+  await postReview('jorge');
+  assert.ok((await inboxFor(owner)).avisos[0].nueva);
+  await db.prepare('DELETE FROM opiniones WHERE plato_id=?').bind(dishId).run();
+  assert.deepEqual((await inboxFor(owner)).avisos, []);
+});
+
+const pringuePath = '/api/mi-perfil/pringue';
+async function cuentaPringue(id: string): Promise<CuentaPringue> {
+  const response = await request(pringuePath+'?perfil='+id, undefined, id);
+  assert.equal(response.status, 200);
+  return response.json() as Promise<CuentaPringue>;
+}
+
+test('Pringue de platos y menús: autoría, alta única, ediciones, retirada y corrección de nombres', async () => {
+  const autor = await newMember('pringue-menu');
+  const editor = await newMember('pringue-editor');
+  const local = '/api/restaurantes/pringue-cocina';
+  await db.prepare("INSERT INTO restaurantes(id,grupo_id,nombre) VALUES('pringue-cocina','plan-bacon','Cocina de prueba')").run();
+  const crear = (nombre: string) => request(local+'/platos', jsonPost({nombre}), autor);
+  const menu = async () => (await (await request(local+'/menu')).json()) as import('../shared/menu').DailyMenuSnapshot;
+  const guardar = (actor: string, method: 'PUT' | 'DELETE', body: object) =>
+    request(local+'/menu', { ...jsonPost(body), method }, actor);
+  assert.equal((await cuentaPringue(autor)).saldo, 0);
+  const alta = await crear('Pisto de la huerta');
+  assert.equal(alta.status, 201);
+  const { plato } = await alta.json() as { plato: { id: string } };
+  assert.equal((await crear('PISTO DE LA HUERTA')).status, 409);
+  assert.equal((await cuentaPringue(autor)).saldo, 1);
+  const { fecha } = await menu();
+  const primero = { fecha, revision: null, platos: [{ nombre: 'Pisto de la huerta' }, { nombre: 'Potaje' }, { nombre: 'Pancetta' }] };
+  const altas = await Promise.all([guardar(autor,'PUT',primero), guardar(autor,'PUT',primero)]);
+  assert.deepEqual(altas.map(r => r.status), [200,200]);
+  assert.equal((await cuentaPringue(autor)).saldo, 5);
+  const publicado = await menu();
+  const nuevos = [...primero.platos, { nombre: 'Huevo con puntilla' }];
+  const editar = { fecha, revision: publicado.revision, platos: nuevos };
+  assert.equal((await guardar(editor,'PUT',editar)).status, 200);
+  assert.equal((await guardar(editor,'PUT',editar)).status, 200);
+  assert.equal((await guardar(editor,'DELETE',{fecha,revision:(await menu()).revision})).status, 200);
+  assert.equal((await guardar(editor,'PUT',{fecha,revision:(await menu()).revision,platos:nuevos})).status, 200);
+  assert.equal((await cuentaPringue(editor)).saldo, 1);
+  assert.equal((await cuentaPringue(autor)).saldo, 5);
+
+  const rename = (id: string, from: string, to: string, cause: string) =>
+    request('/api/admin/platos/'+id+'/nombre', jsonPost({nombre:to,nombre_esperado:from,causa:cause}));
+  assert.equal((await rename(plato.id,'Pisto de la huerta','Pisto de temporada','carta')).status,200);
+  assert.equal((await cuentaPringue(autor)).saldo,5);
+  const panceta = publicado.catalogo.find(d => d.nombre==='Pancetta')!;
+  const correcciones = await Promise.all([rename(panceta.id,'Pancetta','Panceta','error'),rename(panceta.id,'Pancetta','Panceta','error')]);
+  assert.deepEqual(correcciones.map(r => r.status),[200,200]);
+  assert.equal((await rename(panceta.id,'Pancetta','Jamón','error')).status,409);
+  const trasCambio = await cuentaPringue(autor);
+  assert.equal(trasCambio.saldo,4);
+  assert.equal(trasCambio.incidencias.length,1);
+  assert.match(trasCambio.incidencias[0].motivo,/Pancetta.*Panceta/);
+  const adminAntes = (await cuentaPringue('alexandre')).saldo;
+  assert.equal((await rename(panceta.id,'Panceta','Panceta ahumada','error')).status,200);
+  assert.equal((await cuentaPringue(autor)).saldo,4);
+  assert.equal((await cuentaPringue('alexandre')).saldo,Math.max(0,adminAntes-1));
+});
+
+test('Instalar el pringue conserva el histórico, arranca en cero y mantiene la autoría de los platos', async () => {
+  const aislada = new Miniflare({ modules:true,script:'export default { fetch(){return new Response();} }',
+    compatibilityDate:'2026-07-30',d1Databases:['DB'] });
+  try {
+    const previa = await aislada.getD1Database('DB');
+    const ejecutar = async (path: string) => previa.exec((await readFile(path,'utf8')).replace(/--[^\n]*/g,'').replaceAll('\n',' '));
+    const archivos = (await readdir('migrations')).filter(f => f.endsWith('.sql') && f<'0010').sort();
+    for (const file of archivos) await ejecutar('migrations/'+file);
+    await ejecutar('scripts/seed.sql');
+    await previa.exec("INSERT INTO platos(id,restaurante_id,nombre,nombre_normalizado,creado_por) VALUES('anterior','el-volante','Ración','racion','manoel'); INSERT INTO opiniones(plato_id,perfil_id,foto_clave,valoracion,comentario,solicitud_id) VALUES('anterior','manoel','foto',90,'Buena','antigua');");
+    const original = await previa.prepare('SELECT * FROM opiniones').first();
+    await ejecutar('migrations/0010_pringue.sql');
+    assert.deepEqual(await previa.prepare('SELECT * FROM opiniones').first(),original);
+    assert.equal(await previa.prepare("SELECT autor_nombre FROM platos WHERE id='anterior'").first('autor_nombre'),'manoel');
+    assert.equal(await previa.prepare('SELECT COUNT(*) total FROM pringue').first('total'),0);
+    await previa.exec("UPDATE opiniones SET comentario='Editada después';");
+    assert.equal(await previa.prepare('SELECT COUNT(*) total FROM pringue').first('total'),0);
+    assert.deepEqual((await previa.prepare('PRAGMA foreign_key_check').all()).results,[]);
+  } finally { await aislada.dispose(); }
+});
+
+test('Pringue de valoraciones: saldo mínimo, visitas, privacidad, revisión y reintentos', async () => {
+  const autor = await newMember('pringue-visitas');
+  const otro = await newMember('pringue-otra-mesa');
+  const ficha = (await (await create('Ración de la plancha',otro)).json() as {plato:{id:string}}).plato.id;
+  const endpoint = '/api/platos/'+ficha+'/opiniones';
+  assert.equal((await request(pringuePath)).status,401);
+  assert.equal((await request(pringuePath+'?perfil='+autor,undefined,otro)).status,403);
+  const postReview = (body: FormData) => request(endpoint,{method:'POST',body},autor);
+  assert.equal((await postReview(form(autor,'12',jpeg,'image/jpeg',''))).status,400);
+  assert.equal((await cuentaPringue(autor)).saldo,0);
+  const primera = form(autor,'12',jpeg,'image/jpeg','Me llegó fría.');
+  const response = await postReview(primera);
+  assert.equal(response.status,200);
+  const { opinion } = await response.json() as {opinion:{id:number}};
+  assert.equal((await postReview(primera)).status,200);
+  assert.equal((await request(endpoint+'/'+opinion.id,{method:'PUT',body:form(autor,'15')},autor)).status,200);
+  assert.equal((await cuentaPringue(autor)).saldo,2);
+  const publicPerfil = async () => (await (await request('/api/perfiles/'+autor)).json()) as Record<string,unknown>;
+  assert.deepEqual((await publicPerfil()).nivel_pringue, {numero:2,titulo:'Pinche del pan'});
+  const original = (await detail(ficha)).opiniones[0];
+  assert.deepEqual(original.nivel_pringue,{numero:2,titulo:'Pinche del pan'});
+
+  const adminReview = '/api/admin/opiniones/'+opinion.id;
+  const motivo = 'La foto corresponde a otro plato.';
+  const invalidar = (version: number, actor = 'alexandre', reason = motivo) =>
+    request(adminReview+'/invalidar',jsonPost({motivo:reason,version}),actor);
+  assert.equal((await invalidar(0,otro)).status,403);
+  assert.equal((await invalidar(0,'alexandre',' ')).status,400);
+  assert.equal((await request(adminReview+'/pringue',undefined,'alexandre')).status,200);
+  assert.equal((await invalidar(0)).status,200);
+  assert.equal((await invalidar(0)).status,200);
+  const invalidada = await cuentaPringue(autor);
+  assert.equal(invalidada.saldo,0);
+  assert.equal(invalidada.nivel.numero,1);
+  assert.equal(invalidada.incidencias.length,1);
+  const [incidencia] = invalidada.incidencias;
+  assert.equal(incidencia.motivo,motivo);
+  assert.equal(JSON.stringify(await publicPerfil()).includes(motivo),false);
+  assert.equal(JSON.stringify(await detail(ficha)).includes(motivo),false);
+  assert.equal((await cuentaPringue(otro)).incidencias.length,0);
+  const recurso = pringuePath+'/'+incidencia.id+'/revision';
+  assert.equal((await request(recurso,jsonPost({perfil_id:otro,version:incidencia.version}),otro)).status,404);
+  assert.equal((await request(recurso,jsonPost({perfil_id:autor,version:incidencia.version}),autor)).status,200);
+  const bandeja = '/api/admin/pringue/incidencias';
+  assert.equal((await request(bandeja,undefined,autor)).status,403);
+  const pendientes = await (await request(bandeja,undefined,'alexandre')).json() as {incidencias:CuentaPringue['incidencias']};
+  assert.equal(pendientes.incidencias.find(i => i.id===incidencia.id)?.revision,'solicitada');
+  assert.equal((await postReview(form(autor,'80',jpeg,'image/jpeg','Volví otro día.'))).status,200);
+  assert.equal((await cuentaPringue(autor)).saldo,2);
+
+  const decidir = (version: number, decision: string) => request(bandeja+'/'+incidencia.id,jsonPost({version,decision}));
+  assert.equal((await decidir(incidencia.version,'mantener')).status,200);
+  assert.equal((await cuentaPringue(autor)).incidencias[0].revision,'confirmada');
+  assert.equal((await decidir(incidencia.version,'rectificar')).status,409);
+  assert.equal((await decidir(incidencia.version+1,'rectificar')).status,200);
+  assert.equal((await decidir(incidencia.version+1,'rectificar')).status,200);
+  assert.equal((await invalidar(0)).status,409);
+  const final = await cuentaPringue(autor);
+  assert.equal(final.saldo,4);
+  assert.deepEqual(final.incidencias,[]);
+  assert.equal((await invalidar(incidencia.version+2)).status,200);
+  assert.equal((await cuentaPringue(autor)).saldo,2);
+  const segunda = form(autor,'75',jpeg,'image/jpeg','Nueva ración en la mesa.');
+  const otra = await (await postReview(segunda)).json() as {opinion:{id:number}};
+  assert.equal((await cuentaPringue(autor)).saldo,4);
+  assert.equal((await request('/api/admin/opiniones/'+otra.opinion.id+'/invalidar',jsonPost({version:0,motivo}))).status,200);
+  assert.equal((await cuentaPringue(autor)).saldo,1);
+  // An old opinion without an award can receive a new incident. Rectification
+  // cancels the deduction without granting points for its historical creation.
+  const antigua = await db.prepare('INSERT INTO opiniones(plato_id,perfil_id,foto_clave,valoracion,solicitud_id) VALUES(?,?,?,?,?) RETURNING id')
+    .bind(ficha,autor,'foto-anterior',80,'pringue-historica').first<{id:number}>();
+  const antes = await cuentaPringue(autor);
+  assert.equal((await request('/api/admin/opiniones/'+antigua!.id+'/invalidar',jsonPost({version:0,motivo}))).status,200);
+  const historica = await cuentaPringue(autor);
+  assert.equal(historica.saldo,0);
+  const caso = historica.incidencias[0];
+  assert.equal((await request(bandeja+'/'+caso.id,jsonPost({version:caso.version,decision:'rectificar'}))).status,200);
+  assert.equal((await cuentaPringue(autor)).saldo,antes.saldo);
+});
+
+async function threadFixture(nombre: string, author = 'alexandre') {
+  const created = await create(nombre);
+  assert.equal(created.status, 201);
+  const { plato } = await created.json() as { plato: { id: string } };
+  const path = `/api/platos/${plato.id}/opiniones`;
+  const otherDish = await create(nombre + ' en otra ficha');
+  assert.equal(otherDish.status, 201);
+  const other = await otherDish.json() as { plato: { id: string } };
+  const ids = [];
+  for (const score of ['65', '85']) {
+    const response = await request(path, { method: 'POST', body: form(author, score, jpeg) }, author);
+    assert.equal(response.status, 200);
+    ids.push((await response.json() as { opinion: { id: number } }).opinion.id);
+  }
+  const wrongDish = `/api/platos/${other.plato.id}/opiniones/${ids[0]}`;
+  return { dishId: plato.id, original: `${path}/${ids[0]}`, sibling: `${path}/${ids[1]}`, originalId: ids[0], wrongDish };
+}
+
+test('Cada respuesta avisa una sola vez al autor y a quienes ya hablaron en ese hilo, con destino exacto', async () => {
+  const owner = await newMember('avisos-hilo-autora');
+  const first = await newMember('avisos-hilo-primera');
+  const next = await newMember('avisos-hilo-siguiente');
+  const watcher = await newMember('avisos-hilo-otra-valoracion');
+  const created = await create('Plato con avisos de respuestas');
+  const { plato } = await created.json() as { plato: { id: string } };
+  const path = '/api/platos/' + plato.id + '/opiniones';
+  async function review(author: string) {
+    const saved = await request(path, { method: 'POST', body: form(author, '78', jpeg) }, author);
+    assert.equal(saved.status, 200);
+    return (await saved.json() as { opinion: { id: number } }).opinion.id;
+  }
+  const original = await review(owner);
+  const sibling = await review(watcher);
+  async function reply(person: string, texto: string, solicitud_id: string = crypto.randomUUID(), opinion = original) {
+    const result = await request(path + '/' + opinion + '/respuestas', jsonPost({ texto, solicitud_id, perfil_id: person }), person);
+    assert.equal(result.status, 200);
+    return (await result.json() as SavedReply).respuesta.id;
+  }
+  const repliesFor = async (person: string) => (await inboxFor(person)).avisos.filter(n => n.tipo === 'respuesta');
+  const mute = (method: 'PUT' | 'DELETE') => request(inboxPath + '/silencios/' + plato.id,
+    { ...jsonPost({ perfil_id: first }), method }, first);
+  const token = crypto.randomUUID();
+  const [one, repeated] = await Promise.all([reply(first, '¿Qué lleva?', token), reply(first, '¿Qué lleva?', token)]);
+  assert.equal(one, repeated);
+  assert.deepEqual((await repliesFor(owner)).map(n => [n.respuesta_id, n.opinion_id, n.autor]), [[one, original, first]]);
+  assert.deepEqual(await repliesFor(first), []);
+  assert.deepEqual(await repliesFor(watcher), []);
+  await reply(owner, 'Lleva ajo.');
+  const two = await reply(next, '¿Se puede pedir sin ajo?');
+  const seenByOwner = await repliesFor(owner);
+  assert.deepEqual(seenByOwner.map(n => n.respuesta_id), [two, one]);
+  const notices = await repliesFor(first);
+  assert.equal(notices.length, 2);
+  assert.equal(notices[0].respuesta_id, two);
+  assert.deepEqual(await repliesFor(next), []);
+  assert.deepEqual(await repliesFor(watcher), []);
+  assert.equal((await openNotice(watcher, seenByOwner[0].id)).status, 404);
+  assert.deepEqual(await (await openNotice(owner, seenByOwner[0].id)).json(),
+    { destino: '/platos/' + plato.id + '/opiniones/' + original + '/hilo/respuestas/' + two });
+  assert.deepEqual((await repliesFor(owner)).map(n => [n.respuesta_id, n.nueva]), [[two, false], [one, true]]);
+  assert.ok((await inboxFor(owner)).avisos.some(n => n.tipo === 'valoracion' && n.nueva));
+  assert.ok((await repliesFor(first))[0].nueva);
+  assert.equal((await mute('PUT')).status, 200);
+  await reply(owner, 'Sí, se puede.');
+  assert.deepEqual((await repliesFor(first)).map(n => n.nueva), [false, false]);
+  assert.equal((await mute('DELETE')).status, 200);
+  const latest = await reply(owner, 'Acabo de confirmarlo.');
+  assert.equal((await repliesFor(first))[0].respuesta_id, latest);
+  await reply(next, 'Esta es otra conversación.', crypto.randomUUID(), sibling);
+  assert.equal((await repliesFor(watcher))[0].opinion_id, sibling);
+  assert.equal((await repliesFor(first))[0].respuesta_id, latest);
+  assert.deepEqual((await repliesFor(owner)).map(n => n.respuesta_id), [two, one]);
+});
+
+test('Hilos de valoraciones: autoría, lectura pública, reintentos y conservación de las notas', async () => {
+  const member = await newMember('participante-hilo');
+  const { dishId, original, sibling, originalId, wrongDish } = await threadFixture('Plato con conversación');
+  const before = await detail(dishId);
+  const balances = () => Promise.all(['alexandre', member].map(cuentaPringue));
+  const initialBalances = await balances();
+  const path = original + '/respuestas';
+  const read = async (target: string) => {
+    const response = await request(target);
+    assert.equal(response.status, 200);
+    return await response.json() as ReviewThreadData;
+  };
+  const send = (text: unknown, token: string = crypto.randomUUID(), actor: string | null = member, claim = member, target = path) =>
+    request(target, jsonPost({ texto: text, solicitud_id: token, perfil_id: claim }), actor);
+  const empty = await read(path);
+  assert.deepEqual(empty.respuestas, []);
+  assert.equal(empty.total_respuestas, 0);
+  assert.equal((await send('Sin sesión', undefined, null)).status, 401);
+  assert.equal((await send('Con otra firma', undefined, member, 'alexandre')).status, 403);
+  for (const invalid of ['', ' \t\n ', null, 'x'.repeat(501)]) {
+    assert.equal((await send(invalid)).status, 400);
+  }
+  assert.equal((await send('Sin clave válida', 'una-clave-no-valida')).status, 400);
+  const wrongDishPath = wrongDish + '/respuestas';
+  assert.equal((await request(wrongDishPath)).status, 404);
+  assert.equal((await send('Otra ficha', undefined, member, member, wrongDishPath)).status, 404);
+
+  const token = crypto.randomUUID();
+  const text = '¿Lo volverías a pedir?';
+  const attempted = await Promise.all([send(text, token), send(text, token)]);
+  const replies: ReviewReply[] = [];
+  for (const response of attempted) {
+    assert.ok(response.ok, String(response.status));
+    const body = await response.json() as SavedReply;
+    assert.equal(body.total_respuestas, 1);
+    replies.push(body.respuesta);
+  }
+  assert.deepEqual(replies[0], replies[1]);
+  assert.equal(replies[0].nombre_visible, member);
+  assert.equal(replies[0].texto, text);
+  assert.equal(typeof replies[0].id, 'number');
+  assert.ok(Number.isFinite(Date.parse(replies[0].creada_en)));
+  assert.equal((await send('Cambio accidental', token)).status, 409);
+  assert.equal((await send(text, token, 'alexandre', 'alexandre')).status, 409);
+  assert.equal((await send(text, token, member, member, sibling + '/respuestas')).status, 409);
+  const boundary = '🥓'.repeat(500);
+  const replyByAuthor = await send(boundary, undefined, 'alexandre', 'alexandre');
+  assert.ok(replyByAuthor.ok, String(replyByAuthor.status));
+  const thread = await read(path);
+  assert.deepEqual(thread.respuestas.map(r => [r.nombre_visible, r.texto]), [[member, text], ['Alexandre', boundary]]);
+  assert.equal(thread.total_respuestas, 2);
+  for (const reply of thread.respuestas) {
+    assert.deepEqual(Object.keys(reply).sort(), ['creada_en', 'id', 'nombre_visible', 'texto']);
+  }
+  assert.deepEqual(await read(sibling + '/respuestas'), empty);
+  const after = await detail(dishId);
+  const originalIndex = before.opiniones.findIndex((opinion: { id: number }) => opinion.id === originalId);
+  const expected = structuredClone(before);
+  expected.opiniones[originalIndex].interaccion.total_respuestas = 2;
+  assert.deepEqual(after, expected);
+  assert.equal(after.plato.media, 75);
+  assert.equal(after.plato.total, 2);
+  assert.deepEqual(await balances(), initialBalances);
+
+  const voting = { ...jsonPost({ perfil_id: member, voto: 1 }), method: 'PUT' };
+  assert.equal((await request(original + '/voto', voting, member)).status, 200);
+  const remove = { ...jsonPost({ nombre_confirmado: member }), method: 'DELETE' };
+  assert.equal((await request('/api/personas/' + member, remove)).status, 200);
+  assert.equal((await send('Cuenta eliminada')).status, 401);
+  const archived = await read(path);
+  assert.deepEqual(archived.respuestas[0], { ...thread.respuestas[0], nombre_visible: 'Persona eliminada' });
+  assert.deepEqual(archived.respuestas[1], thread.respuestas[1]);
+  assert.deepEqual(await detail(dishId), expected);
+});
+
+test('Votos de valoraciones: un voto por perfil, cambio, retirada y selección privada', async () => {
+  const author = await newMember('autor-de-los-votos');
+  const first = await newMember('primer-voto');
+  const second = await newMember('segundo-voto');
+  const { dishId, original, sibling, originalId, wrongDish } = await threadFixture('Plato para votar', author);
+  const balances = () => Promise.all([author, first, second].map(cuentaPringue));
+  const initialBalances = await balances();
+  assert.equal(initialBalances[0].saldo, 4);
+  const before = await detail(dishId);
+  const vote = (value: unknown, actor: string | null, claim: string, review = original) =>
+    request(review + '/voto', { ...jsonPost({ perfil_id: claim, voto: value }), method: 'PUT' }, actor);
+  const setVote = async (value: number, actor: string, positivos: number, negativos: number, saldo: number) => {
+    const response = await vote(value, actor, actor);
+    assert.equal(response.status, 200);
+    const { numero, titulo } = progreso(saldo).nivel;
+    assert.deepEqual(await response.json(), { positivos, negativos, mi_voto: value, nivel_autor: { numero, titulo } });
+    assert.equal((await cuentaPringue(author)).saldo, saldo);
+  };
+  assert.equal((await vote(1, null, first)).status, 401);
+  assert.equal((await vote(1, first, second)).status, 403);
+  for (const invalid of [2, -2, 0.5, '1', null]) assert.equal((await vote(invalid, first, first)).status, 400);
+  assert.equal((await vote(1, first, first, wrongDish)).status, 404);
+  await Promise.all([setVote(1, first, 1, 0, 5), setVote(1, first, 1, 0, 5)]);
+  await setVote(1, author, 2, 0, 6);
+  const titleAtSix = { numero: 3, titulo: 'Pinche de barra' };
+  assert.deepEqual((await detail(dishId)).opiniones.map((o: { nivel_pringue: unknown }) => o.nivel_pringue), [titleAtSix, titleAtSix]);
+  const publicProfile = await request('/api/perfiles/' + author);
+  assert.deepEqual((await publicProfile.json() as { nivel_pringue: unknown }).nivel_pringue, titleAtSix);
+  await setVote(0, author, 1, 0, 5);
+  await setVote(-1, second, 1, 1, 4);
+  for (const [actor, expected] of [[null, 0], [first, 1], [second, -1]] as const) {
+    const response = await request('/api/platos/' + dishId, undefined, actor);
+    assert.equal(response.status, 200);
+    const { opiniones } = await response.json() as { opiniones: { id: number; interaccion: ReviewInteraction }[] };
+    assert.deepEqual(opiniones.find(o => o.id === originalId)?.interaccion,
+      { positivos: 1, negativos: 1, mi_voto: expected, total_respuestas: 0 });
+    assert.deepEqual(opiniones.find(o => o.id !== originalId)?.interaccion,
+      { positivos: 0, negativos: 0, mi_voto: 0, total_respuestas: 0 });
+  }
+  await setVote(-1, first, 0, 2, 2);
+  await setVote(0, first, 0, 1, 3);
+  await setVote(0, first, 0, 1, 3);
+  assert.equal((await vote(1, first, first, sibling)).status, 200);
+  await setVote(0, second, 0, 0, 5);
+  assert.equal((await vote(0, first, first, sibling)).status, 200);
+  assert.deepEqual(await detail(dishId), before);
+  assert.deepEqual(await balances(), initialBalances);
+  const removeAuthor = { ...jsonPost({ nombre_confirmado: author }), method: 'DELETE' };
+  assert.equal((await request('/api/personas/' + author, removeAuthor)).status, 200);
+  const anonymousVote = await vote(1, first, first);
+  assert.equal(anonymousVote.status, 200);
+  assert.deepEqual(await anonymousVote.json(), { positivos: 1, negativos: 0, mi_voto: 1 });
+});
+
+test('Pringue de votos: la migración conserva el histórico, cuenta los votos anteriores y evita deuda a cero', async () => {
+  const isolated = new Miniflare({ modules: true, script: 'export default {}',
+    compatibilityDate: '2026-07-30', d1Databases: ['DB'] });
+  try {
+    const previous = await isolated.getD1Database('DB');
+    const applyFile = async (path: string) => previous.exec((await readFile(path, 'utf8')).replace(/--[^\n]*/g, '').replaceAll('\n', ' '));
+    const previousMigrations = (await readdir('migrations')).filter(f => f.endsWith('.sql') && f < '0013').sort();
+    for (const file of previousMigrations) await applyFile('migrations/' + file);
+    await applyFile('scripts/seed.sql');
+    await previous.exec(`INSERT INTO platos(id,restaurante_id,nombre,nombre_normalizado,creado_por) VALUES('base','el-volante','Ración','racion','alexandre');
+      INSERT INTO opiniones(plato_id,perfil_id,foto_clave,valoracion,solicitud_id) VALUES('base','manoel','foto',90,'historica');
+      INSERT INTO votos_opinion(opinion_id,perfil_id,voto) VALUES(1,'jorge',1);`.replaceAll('\n', ' '));
+    const historical = await previous.prepare('SELECT * FROM pringue ORDER BY id').all();
+    await applyFile('migrations/0013_pringue_votos.sql');
+    assert.deepEqual((await previous.prepare('SELECT * FROM pringue ORDER BY id').all()).results, historical.results);
+    const balance = async () => (await leerPringue(previous, 'manoel')).saldo;
+    assert.equal(await balance(), 1);
+    await previous.prepare("UPDATE votos_opinion SET voto=-1 WHERE opinion_id=1 AND perfil_id='jorge'").run();
+    assert.equal(await balance(), 0);
+    await previous.exec("INSERT INTO platos(id,restaurante_id,nombre,nombre_normalizado,creado_por) VALUES('posterior','el-volante','Otro','otro','manoel');");
+    assert.equal(await balance(), 1);
+    await previous.exec("INSERT INTO votos_opinion(opinion_id,perfil_id,voto) VALUES(1,'gabriel',-1);");
+    assert.equal(await balance(), 0);
+    await previous.exec("INSERT INTO opiniones(plato_id,perfil_id,foto_clave,valoracion,comentario,solicitud_id) VALUES('base','manoel','otra',80,'Volví','nueva');");
+    assert.equal(await balance(), 2);
+    await previous.exec("DELETE FROM votos_opinion WHERE perfil_id='gabriel';");
+    assert.equal(await balance(), 3);
+    assert.deepEqual((await previous.prepare('PRAGMA foreign_key_check').all()).results, []);
+  } finally { await isolated.dispose(); }
+});
+
+test('Los títulos se seleccionan desde la sesión propia y solo se publican las concesiones',async()=>{
+  const owner=await newMember('titular-titulo'),other=await newMember('visitante-titulo');
+  const grant=await db.prepare(`INSERT INTO titulos_ganados(perfil_id,clave,contexto,lugar) VALUES(?,'catedra','prueba-firma','Cachopo') RETURNING id`).bind(owner).first<{id:number}>();
+  assert.ok(grant);
+  const path='/api/mi-perfil/titulos';
+  const choose=(actor:string, firma:unknown,claim=actor)=>request(path,{...jsonPost({perfil_id:claim,firma}),method:'PUT'},actor);
+  assert.equal((await request(path)).status,401);
+  assert.equal((await choose(other,grant.id)).status,400);
+  assert.equal((await choose(other,grant.id,owner)).status,403);
+  assert.equal((await choose(owner,grant.id)).status,200);
+  const mine=await (await request(path,undefined,owner)).json() as import('../shared/titulos').MisTitulos;
+  assert.equal(mine.catalogo.length,14);assert.equal(mine.firma,grant.id);
+  const perfil=async()=>await (await request('/api/perfiles/'+owner)).json() as import('../shared/domain').PublicProfile;
+  const publicView=await perfil();
+  assert.equal(publicView.firma?.titulo,'La Cátedra del Cachopo');assert.equal('catalogo' in publicView,false);
+  assert.ok(publicView.titulos?.some(g=>g.id===grant.id));
+  await choose(owner,'nombre');assert.equal((await perfil()).firma,null);
+  await choose(owner,'pringue');assert.equal((await perfil()).firma,undefined);
+});
+
+test('La guía pública ofrece todas las reglas sin exponer el progreso ni las firmas privadas', async () => {
+  const expected = await db.prepare('SELECT clave,nombre,regla FROM titulos_catalogo ORDER BY rowid').all();
+  for (const actor of [null, 'alexandre']) {
+    const response = await request('/api/titulos', undefined, actor);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), {catalogo: expected.results});
+  }
+  assert.equal((await request('/api/mi-perfil/titulos')).status, 401);
+  assert.notEqual((await request('/api/titulos', jsonPost({}))).status, 200);
+});
+
+test('El interruptor del Pringue conserva el saldo, las firmas y los títulos ganados',async()=>{
+  const admin = await newMember('admin-interruptor');
+  const owner = await newMember('titular-interruptor');
+  await db.prepare('UPDATE accesos SET administrador=1 WHERE perfil_id=?').bind(admin).run();
+  const toggle = (activo: unknown, actor: string|null=admin) => request('/api/admin/ajustes/pringue',
+    {...jsonPost({activo}),method:'PUT'},actor);
+  const own = async () => (await (await request('/api/mi-perfil/titulos',undefined,owner)).json()) as import('../shared/titulos').MisTitulos;
+  const choose=(firma:unknown)=>request('/api/mi-perfil/titulos',{...jsonPost({perfil_id:owner,firma}),method:'PUT'},owner);
+  const config = async () => (await (await request('/api/config')).json()) as import('../shared/domain').Config;
+  assert.equal((await toggle(false,null)).status,401);
+  assert.equal((await toggle(false,owner)).status,403);
+  assert.equal((await toggle('false')).status,400);
+  assert.ok((await config()).pringue_activo);
+  assert.equal((await toggle(false)).status,200);
+  assert.equal((await config()).pringue_activo,false);
+  try {
+    assert.equal((await request('/api/mi-perfil/pringue',undefined,owner)).status,404);
+    assert.equal((await request('/api/admin/pringue/incidencias',undefined,admin)).status,404);
+    assert.equal((await choose('pringue')).status,409);
+    assert.equal((await own()).firma,'nombre');
+    const saved=await create('Plato del interruptor',owner);
+    const {plato}=await saved.json() as {plato:{id:string}};
+    const review=await save(owner,'80',jpeg,undefined,'image/jpeg','Comentario del titular',plato.id);
+    assert.equal(review.status,200);
+    const opinion=(await detail(plato.id)).opiniones[0];
+    assert.equal(opinion.nivel_pringue,undefined);
+    const vote=await request('/api/platos/'+plato.id+'/opiniones/'+opinion.id+'/voto',
+      {...jsonPost({perfil_id:admin,voto:1}),method:'PUT'},admin);
+    const result=await vote.json() as {positivos:number;nivel_autor?:unknown};
+    assert.equal(result.positivos,1);assert.equal(result.nivel_autor,undefined);
+    assert.equal((await toggle(true)).status,200);
+    assert.equal((await own()).firma,'pringue');
+    const balance=await (await request('/api/mi-perfil/pringue',undefined,owner)).json() as CuentaPringue;
+    assert.equal(balance.saldo,4);
+    assert.ok((await detail(plato.id)).opiniones[0].nivel_pringue);
+    const grant=await db.prepare("INSERT INTO titulos_ganados(perfil_id,clave,contexto,lugar) VALUES(?,'catedra','prueba','Cachopo') RETURNING id").bind(owner).first<{id:number}>();
+    assert.ok(grant);
+    assert.equal((await toggle(false)).status,200);
+    assert.equal((await choose(grant.id)).status,200);
+    assert.equal((await own()).firma,grant.id);
+    assert.equal((await detail(plato.id)).opiniones[0].firma.titulo,'La Cátedra del Cachopo');
+    assert.equal((await toggle(true)).status,200);
+    assert.equal((await own()).firma,grant.id);
+  } finally { await toggle(true); }
 });

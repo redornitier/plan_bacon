@@ -37,6 +37,7 @@
   "vars": {
     "RESTAURANT_ID": "el-volante"
   },
+  "triggers": { "crons": ["* * * * *"] },
   "observability": {
     "enabled": true
   },

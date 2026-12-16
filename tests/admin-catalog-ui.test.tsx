@@ -42,14 +42,15 @@ test('Unir muestra solo fichas activas del mismo local y conserva el destino ele
   let changes = 0;
   const view = render(<AdminCatalog section="platos" onChanged={() => changes++}/>);
   fireEvent.click(await view.findByRole('button', { name: 'Gestionar Tortilla casera' }));
-  fireEvent.click(view.getByRole('button', { name: 'Unir duplicados' }));
+  assert.equal(view.getByRole('link', { name:'Ver valoraciones' }).getAttribute('href'), '#/platos/a');
+  fireEvent.click(view.getByRole('button', { name: 'Unir platos' }));
   const target = view.getByRole('combobox', { name: 'Ficha que se conservará' });
   assert.equal(within(target).getAllByRole('option').length, 2);
-  assert.equal((view.getByRole('button', { name: 'Confirmar unión' }) as HTMLButtonElement).disabled, true);
+  assert.equal((view.getByRole('button', { name: 'Unir platos' }) as HTMLButtonElement).disabled, true);
   fireEvent.change(target, { target: { value: 'b' } });
-  assert.ok(view.getByText(/La ficha reunirá 5 opiniones/));
+  assert.ok(view.getByText(/La ficha reunirá 5 valoraciones/));
   assert.equal(writes.length, 0);
-  fireEvent.click(view.getByRole('button', { name: 'Confirmar unión' }));
+  fireEvent.click(view.getByRole('button', { name: 'Unir platos' }));
   await waitFor(() => assert.equal(changes, 1));
   assert.deepEqual(writes, [{ url: '/api/admin/platos/a/unir', body: { destino_id: 'b' } }]);
 });
@@ -59,7 +60,7 @@ test('La eliminación del restaurante identifica todas sus fichas y valoraciones
   const view = render(<AdminCatalog section="restaurantes" onChanged={() => assert.fail('No se ha guardado')}/>);
   fireEvent.click(await view.findByRole('button', { name: 'Gestionar Local uno' }));
   fireEvent.click(view.getByRole('button', { name: 'Eliminar restaurante' }));
-  assert.ok(view.getByText(/3 platos y 5 opiniones/));
+  assert.ok(view.getByText(/3 platos y 5 valoraciones/));
   fireEvent.click(view.getByRole('button', { name: 'Cancelar' }));
   assert.equal(writes.length, 0);
   fireEvent.click(view.getByRole('button', { name: 'Eliminar restaurante' }));
@@ -99,6 +100,24 @@ test('Se puede añadir un local y corregir el nombre de un plato con caracteres 
   await view.findByText(/Has guardado el nombre/);
   assert.deepEqual(writes, [
     { url: '/api/admin/restaurantes', body: { nombre: 'La Peña' } },
-    { url: '/api/admin/platos/a/nombre', body: { nombre: 'Tortilla española' } },
+    { url: '/api/admin/platos/a/nombre', body: { nombre: 'Tortilla española', causa: 'error', nombre_esperado: 'Tortilla casera' } },
   ]);
+});
+
+test('El administrador puede saltar entre listados y limpiar los filtros sin perder el foco', async () => {
+  const writes = mockApi();
+  const view = render(<AdminCatalog section="platos" onChanged={() => {}}/>);
+  const input = await view.findByLabelText('Buscar plato');
+  const nav = within(view.getByRole('navigation', { name: 'Gestión de la mesa' }));
+  assert.equal(nav.getByRole('link', { name: 'Platos' }).getAttribute('aria-current'), 'page');
+  assert.equal(nav.getByRole('link', { name: 'Personas' }).getAttribute('href'), '#/administracion/personas');
+  fireEvent.change(view.getByLabelText('Restaurante'), { target: { value: 'uno' } });
+  assert.equal(view.getByRole('link', { name: 'Añadir plato' }).getAttribute('href'), '#/restaurantes/uno/nuevo');
+  fireEvent.change(input, { target: { value: 'tortilla' } });
+  assert.equal(view.getByRole('status').textContent, '2 de 4 resultados · Local uno');
+  fireEvent.click(view.getByRole('button', { name: 'Limpiar filtros' }));
+  assert.equal(document.activeElement, input);
+  assert.equal(view.getByRole('status').textContent, '4 resultados');
+  assert.equal(view.getByRole('link', { name: 'Añadir plato' }).getAttribute('href'), '#/anadir-plato');
+  assert.equal(writes.length, 0);
 });

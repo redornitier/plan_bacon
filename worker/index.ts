@@ -1,3 +1,5 @@
+import { catalogoTitulos, ganados, firmas, misTitulos, elegirFirma } from './titulos';
+import { deliverPending, pushRoute } from './push';
 import { charLength, cleanName, filterAndSort, MAX_PHOTO_BYTES, normalizeName, sortOpinions } from '../shared/domain';
 import type { Config, Dish, FrontReview, Opinion, Profile, ProfileLikes, PublicProfile, Restaurant, RestaurantSummary } from '../shared/domain';
 import { serviceDate } from '../shared/menu';
@@ -7,14 +9,20 @@ import { accountRoute, checkAuthor, currentMember, requireMember } from './accou
 import { avatarUrlColumn, portraitUrlColumn, readAvatar, saveAvatar } from './avatars';
 import { processPhoto } from './photos';
 import { readMenu, writeMenu } from './menu';
-import { groupScope } from './group';
+import { groupScope, pringueActivo } from './group';
 import { adminRoute } from './admin';
+import { baconLabRoute } from './baconLab';
+import { notificationRoute } from './notifications';
+import { leerPringue, pedirRevision, titulosPublicos } from './pringue';
+import { replyCountColumn, reviewThreadRoute, voteColumns } from './reviewThread';
+import type { ReviewInteraction } from '../shared/reviewThread';
 
 const json = (data: unknown, status = 200) => Response.json(data, { status, headers: {
   'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
 } });
 
-const summary = `SELECT d.*, r.nombre restaurante_nombre, r.archivado restaurante_archivado,
+const summary = `SELECT d.id,d.restaurante_id,d.nombre,d.nombre_normalizado,d.creado_por,d.creado_en,d.archivado,
+  r.nombre restaurante_nombre, r.archivado restaurante_archivado,
   (SELECT m.fecha FROM menu_platos m WHERE m.plato_id=d.id AND m.fecha=? LIMIT 1) menu_fecha,
   (SELECT AVG(o.valoracion) FROM opiniones o WHERE o.plato_id = d.id) media,
   (SELECT COUNT(*) FROM opiniones o WHERE o.plato_id = d.id) total,
@@ -75,9 +83,9 @@ async function boundedBody(request: Request, max: number, tooLarge = 'El archivo
   return new Response(new Blob(chunks.map(chunk => new Uint8Array(chunk))), { headers: request.headers });
 }
 
-async function readAccountJson(request: Request) {
+async function readAccountJson(request: Request, maxBytes = 4096) {
   if (request.headers.get('content-type')?.split(';')[0] !== 'application/json') throw new HttpError(415, 'Se esperaba JSON.');
-  const small = await boundedBody(request, 4096);
+  const small = await boundedBody(request, maxBytes, 'Los datos enviados son demasiado extensos.');
   const data = await small.json().catch(() => null);
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw new HttpError(400, 'Datos no válidos.');
   return data as Record<string, unknown>;
@@ -100,6 +108,53 @@ async function route(request: Request, env: Env): Promise<Response> {
     return accountRoute(request, env, path, () => readAccountJson(request));
   }
   if (path.startsWith('/api/admin/')) return adminRoute(request, env, path, () => readAccountJson(request));
+  if (path === '/api/bacon-lab' || path.startsWith('/api/bacon-lab/')) {
+    return baconLabRoute(request, env, path, () => readAccountJson(request, 512 * 1024));
+  }
+  if (path === '/api/titulos' && request.method === 'GET') {
+    return json({ catalogo: await catalogoTitulos(env.DB) });
+  }
+  if (path === '/api/mi-perfil/titulos' || path === '/api/mi-perfil/titulos/visto') {
+    const owner = await requireMember(request, env);
+    if (path.endsWith('/titulos') && request.method === 'GET') {
+      checkAuthor(url.searchParams.get('perfil'), owner);
+      const [collection, activo] = await Promise.all([misTitulos(env.DB, owner.id), pringueActivo(env)]);
+      return json({ ...collection, pringue_activo: activo,
+        firma: collection.firma === 'pringue' && !activo ? 'nombre' : collection.firma });
+    }
+    if (request.method === 'PUT') {
+      const body = await readAccountJson(request);
+      checkAuthor(body.perfil_id, owner);
+      if (path.endsWith('/visto')) {
+        if (typeof body.id !== 'number' || !Number.isSafeInteger(body.id)) throw new HttpError(400, 'Título no válido.');
+        await env.DB.prepare('UPDATE titulos_ganados SET visto=1 WHERE perfil_id=? AND id=?').bind(owner.id,body.id).run();
+        return json({ok:true});
+      }
+      if (body.firma === 'pringue' && !await pringueActivo(env)) throw new HttpError(409, 'Elige un título disponible.');
+      return json({firma:await elegirFirma(env.DB,owner.id,body.firma)});
+    }
+    throw new HttpError(405, 'Método no permitido.');
+  }
+  if (path === '/api/mi-perfil/pringue' && request.method === 'GET') {
+    const owner = await requireMember(request, env);
+    checkAuthor(url.searchParams.get('perfil'), owner);
+    if (!await pringueActivo(env)) throw new HttpError(404, 'Esta función está desactivada.');
+    return json(await leerPringue(env.DB, owner.id));
+  }
+  const appeal = path.match(/^\/api\/mi-perfil\/pringue\/(\d+)\/revision$/);
+  if (appeal && request.method === 'POST') {
+    const owner = await requireMember(request, env);
+    const body = await readAccountJson(request);
+    checkAuthor(body.perfil_id, owner);
+    if (!await pringueActivo(env)) throw new HttpError(404, 'Esta función está desactivada.');
+    await pedirRevision(env.DB, owner.id, Number(appeal[1]), body.version);
+    return json({ ok: true });
+  }
+  const pushPath = '/api/mi-perfil/notificaciones/push';
+  if (path === pushPath || path.startsWith(pushPath + '/')) return pushRoute(request, env, path.slice(pushPath.length), () => readAccountJson(request));
+  if (path === '/api/mi-perfil/notificaciones' || path.startsWith('/api/mi-perfil/notificaciones/')) {
+    return notificationRoute(request, env, url, () => readAccountJson(request));
+  }
   if (path === '/api/mi-perfil/me-gusta' && request.method === 'GET') {
     const owner = await requireMember(request, env);
     const { results: personas } = await env.DB.prepare(`SELECT p.id, p.nombre_visible
@@ -112,7 +167,10 @@ async function route(request: Request, env: Env): Promise<Response> {
   const profileRoute = path.match(/^\/api\/perfiles\/([\w-]+)(\/me-gusta)?$/);
   if (profileRoute && !profileRoute[2] && request.method === 'GET') {
     const viewer = await currentMember(request, env);
-    return json(await publicProfile(env, profileRoute[1], viewer?.id ?? null));
+    const profile = await publicProfile(env, profileRoute[1], viewer?.id ?? null);
+    const id = profile.perfil.id;
+    const [titles, selected, collection] = await Promise.all([titulosPublicos(env,[id]), firmas(env.DB,[id]), ganados(env.DB,id)]);
+    return json({ ...profile, nivel_pringue: titles.get(id), firma: selected.get(id), titulos: collection });
   }
   if (profileRoute?.[2] && (request.method === 'PUT' || request.method === 'DELETE')) {
     const viewer = await requireMember(request, env);
@@ -150,19 +208,24 @@ async function route(request: Request, env: Env): Promise<Response> {
       .bind(env.RESTAURANT_ID).all<Restaurant>();
     restaurantes.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
     const restaurante = restaurantes.find(r => r.id === env.RESTAURANT_ID) ?? null;
-    return json({ restaurante, restaurantes, perfiles, sesion: await currentMember(request, env) } satisfies Config);
+    const [sesion, pringue_activo] = await Promise.all([currentMember(request, env), pringueActivo(env)]);
+    return json({ restaurante, restaurantes, perfiles, sesion, pringue_activo } satisfies Config);
   }
   if (path === '/api/catalogo' && request.method === 'GET') {
     const [platos, latest] = await Promise.all([
       catalogDishes(env, url, `d.archivado=0 AND r.archivado=0 AND r.grupo_id = ${groupScope}`, env.RESTAURANT_ID, 'recent'),
       env.DB.prepare(`SELECT o.id, o.plato_id, d.nombre plato_nombre, r.nombre restaurante_nombre,
-        p.nombre_visible, o.foto_clave, o.valoracion, o.comentario
+        p.nombre_visible, o.perfil_id, EXISTS (SELECT 1 FROM accesos a WHERE a.perfil_id=p.id) AS tiene_cuenta, o.foto_clave, o.valoracion, o.comentario
         FROM opiniones o JOIN platos d ON d.id=o.plato_id JOIN restaurantes r ON r.id=d.restaurante_id
         JOIN perfiles p ON p.id=o.perfil_id
         WHERE d.archivado=0 AND r.archivado=0 AND r.grupo_id=${groupScope}
-        ORDER BY o.creada_en DESC, o.id DESC LIMIT 3`).bind(env.RESTAURANT_ID).all<FrontReview>(),
+        ORDER BY o.creada_en DESC, o.id DESC LIMIT 3`).bind(env.RESTAURANT_ID).all<FrontReview & {perfil_id:string; tiene_cuenta:number}>(),
     ]);
-    return json({ platos, ultimas_opiniones: latest.results });
+    const authors = latest.results.filter(o => o.tiene_cuenta).map(o => o.perfil_id);
+    const [selected, ranks] = await Promise.all([firmas(env.DB,authors), titulosPublicos(env,authors)]);
+    return json({ platos, ultimas_opiniones: latest.results.map(({perfil_id,tiene_cuenta,...o}) => ({
+      ...o, titulo: selected.has(perfil_id) ? selected.get(perfil_id)?.titulo : ranks.get(perfil_id)?.titulo,
+    })) });
   }
   if (path === '/api/restaurantes' && request.method === 'GET') {
     const { results } = await env.DB.prepare(`SELECT r.id, r.nombre,
@@ -224,20 +287,27 @@ async function route(request: Request, env: Env): Promise<Response> {
   }
   const detailMatch = path.match(/^\/api\/platos\/([\w-]+)$/);
   if (detailMatch && request.method === 'GET') {
-    const plato = await getDish(env, detailMatch[1]);
+    const [plato, viewer] = await Promise.all([getDish(env, detailMatch[1]), currentMember(request, env)]);
     const { results } = await env.DB.prepare(`SELECT o.id, o.plato_id, o.perfil_id, o.foto_clave, o.valoracion, o.comentario, o.creada_en, o.actualizada_en, p.nombre_visible, ${avatarUrlColumn},
-      EXISTS (SELECT 1 FROM accesos a WHERE a.perfil_id=p.id) AS tiene_cuenta FROM opiniones o
+      ${voteColumns}, ${replyCountColumn}, EXISTS (SELECT 1 FROM accesos a WHERE a.perfil_id=p.id) AS tiene_cuenta FROM opiniones o
       JOIN perfiles p ON p.id = o.perfil_id LEFT JOIN fotos_perfil f ON f.perfil_id = p.id
       WHERE o.plato_id = ? ORDER BY o.creada_en DESC, o.id DESC`)
-      .bind(plato.id).all<Opinion & { tiene_cuenta: number }>();
-    const opiniones = results.map(({ tiene_cuenta, ...opinion }) =>
-      tiene_cuenta ? opinion : { ...opinion, perfil_disponible: false });
+      .bind(viewer?.id ?? null, plato.id).all<Opinion & ReviewInteraction & { tiene_cuenta: number }>();
+    const ids = results.filter(o => o.tiene_cuenta).map(o => o.perfil_id);
+    const [titles,selected] = await Promise.all([titulosPublicos(env, ids), firmas(env.DB, ids)]);
+    const opiniones = results.map(({ tiene_cuenta, positivos, negativos, mi_voto, total_respuestas, ...opinion }) => ({
+      ...opinion, interaccion: { positivos, negativos, mi_voto, total_respuestas },
+      ...(tiene_cuenta ? { nivel_pringue: titles.get(opinion.perfil_id), firma: selected.get(opinion.perfil_id) } : { perfil_disponible: false }),
+    }));
     return json({ restaurante: await getRestaurant(env, plato.restaurante_id), plato, opiniones: sortOpinions(opiniones, url.searchParams.get('sort') ?? 'date') });
   }
+  const threadMatch = path.match(/^\/api\/platos\/([\w-]+)\/opiniones\/([1-9]\d*)\/(respuestas|voto)$/);
+  if (threadMatch) return json(await reviewThreadRoute(request, env, threadMatch[1], threadMatch[2], threadMatch[3],
+    () => readAccountJson(request, 8192)));
   const reviewMatch = path.match(/^\/api\/platos\/([\w-]+)\/opiniones(?:\/([1-9]\d*))?$/);
   if (reviewMatch && ((request.method === 'POST' && !reviewMatch[2]) || (request.method === 'PUT' && reviewMatch[2]))) {
     const dish = await getDish(env, reviewMatch[1]);
-    if (dish.archivado || dish.restaurante_archivado) throw new HttpError(409, 'Este plato está archivado. Puedes consultar sus opiniones.');
+    if (dish.archivado || dish.restaurante_archivado) throw new HttpError(409, 'Este plato está archivado. Puedes consultar sus valoraciones.');
     const member = await requireMember(request, env);
     const form = await readPhotoForm(request);
     const profile = checkAuthor(form.get('perfil_id'), member);
@@ -276,6 +346,7 @@ async function route(request: Request, env: Env): Promise<Response> {
           valoracion = ?, comentario = ?, actualizada_en = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
           WHERE id = ? AND plato_id = ? AND perfil_id = ? RETURNING *`)
           .bind(newKey, +rating, comment, previous.id, dish.id, profile).first();
+        if (!saved) throw new HttpError(409, 'La valoración ya no está disponible en este plato.');
       } else {
         saved = await env.DB.prepare(`INSERT INTO opiniones(plato_id, perfil_id, foto_clave, valoracion, comentario, solicitud_id)
           VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(solicitud_id) DO NOTHING RETURNING *`)
@@ -290,7 +361,7 @@ async function route(request: Request, env: Env): Promise<Response> {
     } catch (error) {
       if (error instanceof HttpError || String(error).includes('catalogo_archivado')) throw error;
       console.error('opinion_save_failed', String(error));
-      throw new HttpError(503, 'No se pudo confirmar el guardado. Tu puntuación y comentario siguen aquí. Reintenta para confirmarlo.');
+      throw new HttpError(503, 'No se pudo confirmar el envío de tu valoración. Conservas la nota y el comentario. Reintenta el envío.');
     }
   }
   const avatar = path.match(/^\/media\/perfiles\/([0-9a-f-]{36})(\/grande)?\.jpg$/);
@@ -313,6 +384,7 @@ async function route(request: Request, env: Env): Promise<Response> {
 }
 
 export default {
+  async scheduled(_event, env) { await deliverPending(env); },
   async fetch(request: Request, env: Env): Promise<Response> {
     try { return await route(request, env); }
     catch (error) {

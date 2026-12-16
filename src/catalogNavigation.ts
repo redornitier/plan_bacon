@@ -1,9 +1,9 @@
 import type { MouseEvent } from 'react';
 
 export interface CatalogFilters { query: string; sort: string; onlyMenu: boolean }
-export interface CatalogPosition { dishId: string; index: number; top: number; reviewId?: number }
+export interface CatalogPosition { dishId: string; index: number; top: number; reviewId?: number; linkHash?: string }
 interface DishOrigin { catalog: string; dishId: string; distance: number }
-interface NavigationState { position?: CatalogPosition; origin?: DishOrigin }
+interface NavigationState { position?: CatalogPosition; origin?: DishOrigin; photoReviewId?: number }
 
 export const currentRoute = () => window.location.hash.slice(1) || '/';
 export function subscribeRoute(update: () => void) {
@@ -51,8 +51,8 @@ export function changeFilters(path: string, filters: CatalogFilters, replace = t
 function isDishStep(path: string, dishId: string) {
   const base = '/platos/' + dishId;
   if (path === base || path.startsWith(base + '/')) return true;
-  const profile = /^\/perfiles\/[\w-]+\?(.*)$/.exec(path);
-  return !!profile && new URLSearchParams(profile[1]).get('plato') === dishId;
+  const linked = /^\/(?:perfiles\/[\w-]+|titulos)\?(.*)$/.exec(path);
+  return !!linked && new URLSearchParams(linked[1]).get('plato') === dishId;
 }
 
 export function go(path = '/') {
@@ -71,13 +71,29 @@ function ordinaryClick(event: MouseEvent) {
   return !event.defaultPrevented && event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
 }
 
+export function openReviewPhoto(event: MouseEvent<HTMLAnchorElement>, reviewId: number) {
+  if (!ordinaryClick(event)) return;
+  event.preventDefault();
+  if (entry().photoReviewId !== undefined) return;
+  event.currentTarget.focus({ preventScroll: true });
+  // Keep the dish mounted. Back removes only the viewer's history entry.
+  writeRoute(currentRoute(), { ...entry(), photoReviewId: reviewId });
+}
+
+// Browsing a gallery is one visit to the viewer. Back always returns to the dish.
+export function replaceReviewPhoto(reviewId: number) {
+  const state = entry();
+  if (state.photoReviewId !== undefined) writeRoute(currentRoute(), { ...state, photoReviewId: reviewId }, true);
+}
+
 export function openDish(event: MouseEvent<HTMLAnchorElement>, dishId: string, index: number, reviewId?: number) {
   if (!ordinaryClick(event)) return;
   event.preventDefault();
   const catalog = currentRoute();
-  const position = { dishId, index, reviewId, top: event.currentTarget.getBoundingClientRect().top };
+  const link = event.currentTarget;
+  const position = { dishId, index, reviewId, linkHash: link.hash, top: link.getBoundingClientRect().top };
   window.history.replaceState({ ...window.history.state, planBacon: { position } }, '');
-  writeRoute('/platos/' + dishId, { origin: { catalog, dishId, distance: 1 } });
+  writeRoute(link.hash.slice(1), { origin: { catalog, dishId, distance: 1 } });
 }
 
 // Carry the list entry across a review or public profile, while keeping the links usable in other tabs.

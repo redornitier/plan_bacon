@@ -1,6 +1,156 @@
 # Estado del proyecto
 
-Actualizado el 1 de diciembre de 2026. Versión de la aplicación 0.12.0.
+Actualizado el 16 de diciembre de 2026. Versión de la aplicación 0.12.0.
+
+**[Contexto para nuevos chats](CONTEXTO.md)** · [AGENTS.md](../AGENTS.md) indica que se lea al iniciar cada chat en el repositorio. Reúne las decisiones vigentes, las ideas abiertas y las referencias al código. Este registro conserva los cambios, las pruebas y las publicaciones por fecha.
+
+El 14 de diciembre, al preparar la guía, el último commit local era `0ca9b30`. Había cambios posteriores en disco, incluidos el carrusel compacto y el visor ya publicados. Antes de continuar desde otra copia, comprobar que contiene esas mejoras.
+
+## Borrado de valoraciones por la administración · 16 de diciembre de 2026
+
+[Plan Bacon](https://plan-bacon.plan-bacon.workers.dev/) sirve al 100 % la versión `90528cde-d89a-4637-942c-4c131bedb7c0`. La anterior era `514a8900-20ce-4b38-b6e9-e80015b94a15`. La papelera aparece junto a cada valoración para la administración de la mesa. Desde [Platos](https://plan-bacon.plan-bacon.workers.dev/#/administracion/platos) se llega con **Gestionar → Ver valoraciones**. La confirmación identifica la visita y permite cancelar.
+
+El servidor comprueba la sesión y el rol. Una transacción comprueba grupo, plato, autor y última edición, retira el movimiento de Pringue y borra la opinión con sus respuestas, votos, avisos y entregas pendientes. El enlace a la foto deja de servirse si ya no quedan referencias. R2 mantiene la limpieza externa habitual. La ficha se vuelve a consultar sin perder el orden ni los hilos de las demás visitas. No hubo migraciones ni borrados reales.
+
+Pasaron `pnpm check`, las 169 pruebas, `pnpm build` y `pnpm deploy:dry`. Se repitieron las 17 pruebas de la ficha tras el ajuste del foco y el texto de confirmación. En Chrome con Miniflare efímero se revisaron las tres vistas, permisos, cancelación, edición simultánea, borrador en otro hilo, vuelta al panel y última valoración. Se probaron 320, 390 y 1280 px y texto al 200 % a 320 px.
+
+En producción coincidieron el HTML y siete recursos. El catálogo mantuvo sus 120 platos, 143 valoraciones, medias, recuentos, fotos y últimas opiniones. Las lecturas administrativas sin sesión devolvieron 401. Chrome a 390 y 1280 px comprobó como visitante búsqueda, ficha sin papelera y vuelta. El parche de esta publicación sobre la copia anterior está en `../output/borrado-valoraciones-20261216/`. Esta revisión de `main` reúne los cambios publicados desde `0ca9b30`, incluidas las migraciones 0009 a 0019. Al actualizar una instalación local existente, ejecuta `pnpm install --frozen-lockfile` y `pnpm db:migrate` antes de arrancar.
+
+## Agentes de mejora continua publicados · 16 de diciembre de 2026
+
+[Plan Bacon](https://plan-bacon.plan-bacon.workers.dev/) sirve al 100 % la versión `514a8900-20ce-4b38-b6e9-e80015b94a15`. La anterior era `f198959d-88d4-4b2f-9656-66fc0b10253e`. Entrar con un perfil autorizado en [Bacon Lab](https://plan-bacon.plan-bacon.workers.dev/#/bacon-lab) y elegir **Agentes**. La preparación de prompts es manual. No se conectó la web al ordenador ni se modificaron los permisos.
+
+Tras la autorización para publicar, se cotejaron 142 archivos con la copia probada, se ensayó la publicación y se verificó la coincidencia del cliente. Se guardó la exportación privada anterior en `backups/antes-agentes-produccion-20261216-0xPAKOjq/D1.sql`. En una restauración en memoria, las 28 tablas de aplicación conservaron todos sus valores tras aplicar 0018 y 0019, con integridad y claves foráneas correctas. Solo esas dos migraciones estaban pendientes en D1 remota. Se aplicaron y se confirmaron tres informes, ocho hallazgos, cinco resueltos y administración de laboratorio activa.
+
+Se desplegó el paquete ensayado. Cloudflare confirmó el reparto de tráfico. Coincidieron el HTML y siete recursos. El catálogo mantuvo las mismas fichas, restaurantes, medias, recuentos, fotos de portada y últimas opiniones de los 119 platos con 137 valoraciones. Las rutas privadas del laboratorio, agentes y exportación devolvieron 404 sin sesión. Chrome a 390 y 1280 px verificó búsqueda larga, ficha, vuelta y privacidad con lecturas públicas. Las pruebas autenticadas se hicieron en Miniflare aislado, sin usar cuentas reales en la web publicada.
+
+## Preparación local de los agentes · 16 de diciembre de 2026
+
+Se ha trabajado sobre la copia existente en disco, conservando el trabajo anterior sin confirmar. En esta fase previa a la publicación se trabajó solo en local. No se han cambiado niveles, contratado servicios ni instalado dependencias.
+
+- **[Bacon Lab → Agentes](../BACON_LAB.md)** prepara encargos manuales de El Destructor, El Inventor y El Perfeccionista. Reutiliza Prompts e Ideas. Los informes y hallazgos tienen autoría y exportación. Solo el nivel 1 decide o prepara el modo ejecutivo. Solicitar implementación registra una decisión. No existe un ejecutor web autorizado.
+- **[Primer ciclo](PRIMER_CICLO.md)** en orden. Se corrigieron la navegación tras un alta lenta, el cambio involuntario de editor y la sobrescritura de ediciones simultáneas. Después se evaluaron [siete propuestas](INVENTOR.md) y se probaron Dos raciones a ciegas y Estrenos del menú en el laboratorio. Por último se ajustaron el catálogo sin resultados, el alta con un nombre largo, la selección de ración y la interfaz de agentes.
+- **D1 local** estaba en 0010. Se hizo copia privada en `backups/local-antes-agentes-20261216-j_9tncfu/D1.sqlite`, se ensayó la actualización en memoria y se aplicaron 0011 a 0019 con `pnpm db:migrate`. Verificados recuentos y columnas previas de las tablas de aplicación, integridad y claves foráneas. 0018 añade las tablas y 0019 registra tres informes y ocho hallazgos, cinco resueltos y tres pendientes. La 0014 partió de nivel cero para todos los perfiles locales. El primer acceso de desarrollo requiere designación expresa. No se asignó ningún nivel. En otro entorno existente se deben aplicar las migraciones pendientes antes de activar la nueva versión.
+- **Pruebas**. Pasaron `pnpm check`, `pnpm test` (165 de 165) y `pnpm build`. En una pasada previa, Atrás podía completarse durante la prueba del directorio. Se corrigió la espera en la prueba anterior para comprobar la URL además del foco. En Chrome con Miniflare aislado se recorrieron los roles, caducidad, reintento, decisiones, vínculos y persistencia. Registro, prompt y alta de hallazgo se comprobaron a 320, 390 y 1280 px al 100 % y al 200 %, sin desbordamiento de página. Se subieron dos imágenes de muestra a R2 efímero y se abrió la conversación de la ración elegida.
+- En la carpeta de entrega externa al repositorio, `../output/agentes-20261216/`, quedan capturas, parches por fase e instrucciones de retirada independiente. Para revertir en el futuro, conservar los datos de las tablas del laboratorio. Pendientes las pruebas en dispositivos físicos, lector de pantalla y la evaluación de los prototipos con la mesa.
+
+## Notas legibles en la portada · 15 de diciembre de 2026
+
+[Plan Bacon](https://plan-bacon.plan-bacon.workers.dev/) sirve al 100 % la versión `f198959d-88d4-4b2f-9656-66fc0b10253e`. Sustituye a `cf591f61-e872-40f8-8c03-b8baac7bfe7b`. El Worker compilado coincide con el anterior. Cambiaron tres archivos públicos, sin migraciones ni escrituras sobre los datos.
+
+[CatalogScore](../src/CatalogScore.tsx) muestra las notas fuera de las fotos. En «La mesa opina» aparece la valoración de esa visita junto al restaurante. En la cuadrícula y la lista se usa la media del plato. En ambos casos el fondo es oscuro por debajo de 90 y dorado desde 90, antes del redondeo. La distinción «De lo mejor» sigue dependiendo solo de la media.
+
+Pasaron `pnpm check`, las 154 pruebas, la compilación y el ensayo de publicación. En Chrome se comprobaron 28 combinaciones locales y ocho en la web publicada, incluidas las dos vistas, la búsqueda y el texto al 200 %. Se verificó el acceso a la ficha, la vuelta a la búsqueda y la apertura del hilo al tocar la nota del carrusel. Sin solapamientos ni errores de consola. El catálogo público coincidió antes y después, con 119 platos y siete medias destacadas.
+
+## Rediseño publicado en la web principal · 15 de diciembre de 2026
+
+[Plan Bacon](https://plan-bacon.plan-bacon.workers.dev/) sirve la versión `cf591f61-e872-40f8-8c03-b8baac7bfe7b` al 100 % del tráfico. Sustituye a `30770047-547c-4972-a016-61286ffda492`, disponible para volver atrás. Se usó el paquete probado en el móvil, con el mismo código del Worker y los mismos recursos, sin el alias de prueba. Se verificó la coincidencia del HTML, CSS, JavaScript y la imagen del mantel.
+
+Tras comprobar la web principal se eliminó exclusivamente la versión temporal `0867dea5-73a4-49d9-ae2b-69522120bfb0` y se verificó que el alias `rediseno-15dic` devuelve 404. El catálogo coincidió antes y después de la publicación y tras retirar la prueba. Se conservaron las bases, los objetos de R2 y los permisos.
+
+En Chrome se recorrieron portada, búsqueda, lista, ficha, vuelta, directorio y acceso a 390 × 844, y se comprobó la portada a 1440 × 920. Sin errores de consola ni desbordamientos. Se verificaron 119 platos y siete restaurantes mediante lecturas públicas. No se hicieron escrituras de prueba ni migraciones.
+
+## Vista previa para móvil, retirada · 15 de diciembre de 2026
+
+Antes de activar el rediseño, Cloudflare generó la versión de prueba con `wrangler versions upload` y el alias `rediseno-15dic`. El despliegue principal conservó entonces el 100 % del tráfico en la versión del 14 de diciembre. Las sesiones eran independientes por dominio y los datos eran compartidos. Las comprobaciones remotas se limitaron a lecturas públicas.
+
+El HTML, los estilos, el JavaScript y la imagen del mantel coinciden con la compilación validada. Se comparó el catálogo de ambas direcciones y se recorrieron búsqueda, lista, ficha, vuelta, directorio y acceso en Chrome a 390 × 844. Había 119 platos y siete restaurantes. Sin errores de consola ni desbordamientos en ese recorrido.
+
+## Rediseño integral local · 15 de diciembre de 2026
+
+Se trabajó sobre la copia existente en disco, con cambios anteriores pendientes de versionar. Sin cambios en el Worker, las API, las migraciones, la autenticación, las dependencias ni los datos remotos.
+
+- La [auditoría y guía de interfaz](REDISENO.md) recoge los recorridos, las rutas, las reglas de diseño y los resultados de la segunda revisión. Se separaron la cabecera, el catálogo y el directorio público. La campana abre los avisos directamente. Se conservan las comprobaciones de permisos por separado para la mesa y Bacon Lab.
+- La cuadrícula y la lista comparten filtros. Al buscar «tarta» en la misma copia pública, el primer resultado en 390 px subió de 431 a 234 px. Al volver siguen la vista, el foco y la posición. Se revisaron las tres vistas de ficha, la galería, respuestas, edición, borradores y precisión de la nota.
+- El menú marca la línea que hay que corregir y anticipa las altas. Intro avanza entre platos. Se actualizaron también perfiles, acceso, avisos, títulos, Pringue, Bacon Lab y las pantallas de administración.
+- Pasaron `pnpm check`, `pnpm test` (154/154) y `pnpm build`. En Chrome se verificaron las capturas antes y después, el paquete compilado y las interacciones con Miniflare aislado. La revisión general cubrió 79 estados y 26 análisis con axe, sin incidencias en la última pasada. La pantalla de avisos mostró correctamente el error 503 sin configuración y devolvió 200 al repetir con claves efímeras.
+- Pendientes de validación en dispositivos físicos la cámara, el teclado y la entrega Web Push. Las pruebas automáticas de accesibilidad se complementaron con teclado, ampliación de texto y revisión visual. Queda por hacer una comprobación con lectores de pantalla y otros motores de navegador.
+
+## Ficha compacta y Radiografía del plato · 14 de diciembre de 2026
+
+Cloudflare sirve la versión `30770047-547c-4972-a016-61286ffda492` al 100 % del tráfico. Sustituye a `72c146b6-b91d-439a-b269-981e4e331e7a`. Se han mantenido los recursos del Worker, los formularios y la foto única por valoración. Sin migraciones ni escrituras de prueba en producción.
+
+La ficha recuerda la vista por perfil y navegador. La firma de cada valoración enlaza a su regla en la guía pública de 14 títulos. La Radiografía agrupa todas las visitas, mientras el consenso compara las medias individuales desde tres personas. La media oficial se mantiene. Los enlaces a hilos y respuestas tienen prioridad sobre la preferencia guardada.
+
+Pasaron los tipos, las 139 pruebas, la compilación y el ensayo de publicación. En Chrome local se probaron 42 valoraciones simuladas con fotografías ausentes o dañadas, marcos, firmas, textos largos, lápiz de edición, dos respuestas en curso al cambiar de vista, acceso directo a una respuesta, un plato archivado y una ficha vacía. También se verificaron los límites decimales, las visitas repetidas y el navegador sin almacenamiento.
+
+En la web publicada se comprobaron las tres vistas en Chrome a 320, 390 y 1280 px, con texto al 100 % y al 200 %, sin desbordamiento horizontal. A 390 px en Pechuga de pollo, el primer comentario pasó de 711 a 510 px en «Fotos y lista» y de 801 a 376 px en «Tarjetas». La altura total pasó de 2280 a 1612 px y de 3740 a 1861 px, respectivamente. La prueba móvil usó emulación.
+
+Verificados el selector, la ordenación, el visor con Atrás, Adelante y Escape, el teclado, los grupos, el hilo, la guía, el carrusel y la vuelta a la búsqueda. El catálogo público devolvió 113 platos y 134 valoraciones. Las fichas con cero, una y seis valoraciones coincidieron con el catálogo. Se cotejaron el HTML, los recursos de la compilación, la fuente, el logo y el servicio de avisos con los archivos locales.
+
+## Volver desde una foto ampliada · 14 de diciembre de 2026
+
+Cloudflare sirve la versión `72c146b6-b91d-439a-b269-981e4e331e7a` al 100 % del tráfico. En «Fotos y lista» y «Tarjetas», las fotos de las valoraciones se ampliaban en otra ventana sin historial previo. Ahora se abren en un visor dentro de la ficha. Al pulsar «Atrás», «Cerrar» o Escape se cierra el visor y se conservan la vista, el orden, la posición y el hilo abierto. «Adelante» recupera la foto.
+
+Pasaron las 128 pruebas, la comprobación de tipos y la compilación. En la web pública se verificaron los archivos desplegados y la navegación con Chrome a 320, 390 y 1280 px, incluida la entrada directa a la ficha y la vuelta al catálogo filtrado. Se simuló en local una foto que no carga. Las pruebas móviles usaron emulación en Chrome. El servidor compilado coincide con la versión anterior.
+
+## Carrusel compacto en portada · 14 de diciembre de 2026
+
+Cloudflare publicó la versión `18df3f1b-d133-4b71-a561-fef116da9dec` al 100 % del tráfico. En «La mesa opina», la foto y la nota quedan a la izquierda. A la derecha aparecen el plato, el restaurante y hasta dos líneas del comentario. La firma solo se ha retirado del carrusel. Cada tarjeta abre su conversación y conserva la posición al volver. Desde 1060 px caben las tres valoraciones completas.
+
+Con las mismas valoraciones en Chrome a 390 × 844 px, la primera fila de «Platos» subió de 625 a 451 px y la segunda empieza a 779 px. Pasaron la comprobación de tipos, las 127 pruebas y la compilación. Se verificaron los archivos publicados, los tres hilos, el buscador y el diseño a 320, 390 y 1280 px con texto al 100 % y al 200 %. El código compilado del servidor coincide con la versión anterior.
+
+## Jerarquía y textos del sitio · 12 de diciembre de 2026
+
+Cloudflare publicó la versión `33dde75a-db75-46a4-a0fb-41dfdc44f801` al 100 % del tráfico. La portada da más espacio al logo y agrupa el catálogo bajo «Platos». «La mesa opina» conserva el tratamiento editorial. Los títulos de página van en redonda y la pestaña identifica la pantalla o el plato. El nombre del plato, el comentario y los datos de contexto tienen niveles de lectura distintos.
+
+La ficha ofrece «Valorar plato». El formulario distingue «Publicar valoración», «Guardar cambios» y el borrador local. El editor del menú usa «Añadir al menú» y «Publicar menú de hoy». La navegación usa «Mis títulos y firma» y «Notificaciones». «Avisos en este móvil» identifica los ajustes de entrega al dispositivo.
+
+En Chrome se recorrieron 21 pantallas a 320, 390 y 1280 px con tamaño de texto normal y al 200 %. Se verificaron también el acceso sin sesión, el teclado, la recuperación de un borrador con foto, la publicación y edición de una valoración, el menú del día, la respuesta de una notificación y la guía y moderación con Pringue activado. Las pruebas de escritura usaron una base efímera. Pasaron la comprobación de tipos, las 127 pruebas y la compilación. En el dominio público se comprobaron la portada, la búsqueda entre los 110 platos y la apertura de una ficha a 390 y 1280 px. El HTML, el JavaScript y el CSS publicados coinciden con la compilación verificada.
+
+## Valoraciones más compactas · 12 de diciembre de 2026
+
+La versión publicada `29886aeb-a584-4d33-bd55-2f45b4eb7083` elimina el rótulo «Valoración original» y su margen en cada opinión. En «Fotos y lista» y «Tarjetas», el texto de la valoración empieza con el autor y la puntuación. Pasaron las siete pruebas de la ficha. Se comprobaron seis valoraciones en ambas vistas de la web pública a 390 y 1280 píxeles de ancho.
+
+## Pringue desactivado · 12 de diciembre de 2026
+
+El Pringue se puede activar en **Administrar la mesa → Pringue → Mostrar Pringue**. Solo la administración de la mesa puede guardar este ajuste, que se conserva en D1 por grupo. La migración `0017_ajustes_grupo.sql` establece el valor inicial desactivado.
+
+Con el ajuste apagado, la web oculta puntos, niveles, marcos, guía y moderación del Pringue. Las valoraciones y los perfiles muestran el título de la colección que haya elegido el usuario. Quien usaba el rango de Pringue firma solo con su nombre mientras está desactivado. Al reactivarlo vuelve a aparecer el rango correspondiente al saldo actual. Los votos, las aportaciones y el desbloqueo de títulos siguen funcionando en ambos estados.
+
+La versión `594e7eb0-f679-4887-b676-04498baea4b4` está publicada al 100 %. Se verificó en la web pública que el ajuste está apagado, que los siete perfiles y las fichas omiten los niveles, y que se mantienen los títulos ganados, los 110 platos y las 129 valoraciones. En una instalación efímera se probaron ambos estados del interruptor, los permisos, el saldo acumulado durante la pausa y las firmas al reactivar. La copia privada previa está en `backups/antes-de-interruptor-pringue-20261212.sql`.
+
+## Títulos de la mesa · 12 de diciembre de 2026
+
+El catálogo arranca con 14 distinciones. Las reglas, sus umbrales y las unidades del progreso figuran en la migración `0016_titulos.sql`. El cálculo incluye la actividad histórica atribuible a cada perfil. Los votos propios se excluyen y los menús se acreditan a quien hizo la primera publicación registrada para ese local y fecha. Los días se calculan en Madrid. Una concesión es permanente y admite distintas especialidades por restaurante o plato.
+
+«Mi perfil → Mis títulos y firma» muestra los títulos ganados, el catálogo y el progreso privado. Cada perfil puede elegir un título ganado, su nivel vigente de Pringue o solo el nombre. La selección se aplica a la firma de las valoraciones existentes. El perfil público reúne el título elegido, los dos más recientes y la colección conseguida. El resumen privado de avisos ofrece equipar o descartar cada nuevo título.
+
+Para ampliar el catálogo, añadir una migración con una clave estable, el nombre, la regla y sus metas en `titulos_catalogo`. Incorporar sus contadores a las vistas de métricas, conectar los hechos que conceden el título y repetir la evaluación histórica con `INSERT INTO titulos_evaluar SELECT perfil_id FROM accesos`. Registrar el caso anterior al umbral y el desbloqueo en las pruebas de títulos. La clave y el contexto conservan los títulos ya concedidos. El selector y el perfil leen el catálogo de D1.
+
+La versión `48eb5b73-6d27-479f-aa37-80078f4b2881` introdujo los títulos de la mesa. La migración 0016 concedió a Alexandre «Primera Espada de la Carta» y «Cronista de la Casa» en Restaurante El Volante. Se comprobaron los siete perfiles, el catálogo público de 110 platos y 129 valoraciones y los archivos servidos. La copia privada previa está en `backups/antes-de-titulos-20261212.sql`; el ensayo conservó los datos de las 25 tablas anteriores. En Chrome se verificó la firma larga en opiniones existentes, la explicación, la colección y el cambio entre título, nombre y Pringue a 320, 390 y 1280 píxeles.
+
+En la última suite pasaron 125 de 126 pruebas. La prueba del formulario que agotó su espera pasó al comprobar primero que IndexedDB había terminado de cargar el borrador. También se confirmó que los bindings de Cloudflare coinciden con los del despliegue anterior, incluido el de Web Push.
+
+## Notificaciones móviles · 12 de diciembre de 2026
+
+La versión `772a90d2-9eb0-4cb3-ac0f-fbf8d710b10f` incorporó los avisos móviles. La foto del perfil muestra el número de entradas pendientes. La bandeja resalta cada fila sin leer, permite filtrarlas y marca en bloque solo los avisos que ya existían al consultarla.
+
+En «Avisos en este móvil» se activa Web Push, se eligen los tipos de aviso y se puede enviar una prueba o desactivar la suscripción. Las respuestas están seleccionadas inicialmente. La guía de iPhone incluye Chrome y Safari. Abrir la notificación lleva al elemento concreto y actualiza su lectura. El Worker procesa los envíos pendientes cada minuto con el secreto `PUSH_VAPID`.
+
+Se aplicó `0015_avisos_movil.sql` tras un ensayo sobre la copia privada `backups/antes-de-avisos-movil-20261212.sql` que conservó las 23 tablas anteriores. En una instalación de prueba, Chrome recibió un envío real del proveedor con las pestañas de Plan Bacon cerradas y se verificó la apertura de la respuesta. Se comprobaron los diseños móviles con emulación y los archivos públicos, el catálogo y las rutas privadas de producción. Las 121 pruebas pasaron entre la ejecución general y la repetición de dos pruebas de interfaz que agotaron su espera. Queda pendiente la recepción en un Android y un iPhone físicos.
+
+En la versión publicada `944fc988-8f37-4708-8f75-bc56365461d4` se ha quitado el acceso «Explorar platos» junto a «La mesa opina». En la web pública se comprobaron la cabecera y el buscador a 360 y 1280 píxeles de ancho.
+
+## Tipografía · 12 de diciembre de 2026
+
+La versión publicada usa DM Sans variable alojada en la web. Los titulares principales comparten la cursiva gruesa, los nombres de plato en tarjetas comparten peso y escala y los comentarios se leen en redonda. Fechas y textos auxiliares comparten un tamaño de referencia. Los bloques de prompts y los PIN emitidos conservan la letra monoespaciada. En Chrome se comprobaron las dos variantes de la fuente y el ajuste horizontal en doce pantallas, a 360 y 1280 píxeles de ancho.
+
+Cloudflare activó la versión `c65f4972-c9fb-45bc-a080-6a358d807630` para el 100 % del tráfico. En el dominio público se verificaron la carga de las dos variantes y la coincidencia de tamaño, peso e interlineado entre los títulos del carrusel y del catálogo a 360 y 1280 píxeles.
+
+## Portada única · 12 de diciembre de 2026
+
+La portada publicada muestra «La mesa opina», la barra de búsqueda y las fichas de platos, en ese orden. Cada tarjeta del carrusel muestra hasta dos líneas del comentario y abre el hilo al pulsarla. El carrusel se recorre por desplazamiento horizontal o con el teclado. La barra de búsqueda y filtros queda fija al alcanzar el borde superior durante el recorrido del catálogo.
+
+Cloudflare activó la versión `0bfb294f-ea71-46c5-bd3c-226f1d126e22` para el 100 % del tráfico. En la web pública se verificaron los 110 platos, el buscador fijo y la apertura de la conversación desde la foto del carrusel en Chrome a 360 y 1280 píxeles de ancho.
+
+## Bacon Lab · 11 de diciembre de 2026
+
+La versión publicada el 12 de diciembre (`a6ae65d5-7283-46a0-a63c-e7747ab70553`) deja dos botones en la cabecera del laboratorio, «Ideas» y «Prompts». La exportación a Markdown está en «Herramientas». El administrador de desarrollo gestiona los niveles en «Administrar la mesa → Permisos de Bacon Lab». El HTML, el JavaScript y la hoja de estilos del dominio público coinciden con la compilación verificada.
+
+La primera publicación de Bacon Lab fue la versión `673b780d-ef24-4d39-873d-7b93fa949367`. Bacon Lab se abre desde el menú del avatar de un perfil autorizado. Alexandre es el primer administrador de desarrollo. La guía recoge cómo publicar ideas y prompts, comentarlos, moderarlos y exportarlos en Markdown. [Guía de Bacon Lab](../BACON_LAB.md)
+
+La migración `0014_bacon_lab.sql` está aplicada en D1 y contiene las cinco ideas iniciales del sistema. Se ensayó sobre la copia privada `backups/bacon-lab-uuMLvpo6/d1-antes.sql` y se compararon los datos de las 21 tablas anteriores. Pasaron 116 pruebas y se verificaron los flujos privados en Chrome a 360 y 1280 píxeles con datos locales. En la web publicada se comprobaron el catálogo de 110 platos, los archivos de la compilación y el rechazo de las consultas anónimas al foro, a los permisos y a la exportación.
 
 ## Punto de partida para otro chat u ordenador
 
@@ -11,6 +161,72 @@ Las cinco altas se aplicaron a la base de producción y a la base local de este 
 El código usa React/TypeScript/Vite con Cloudflare Workers, D1, R2 Standard y el binding Images. Instalación y mantenimiento detallados en `README.md`; flujo de dos ordenadores en `DOS_ORDENADORES.md`.
 
 El panel **Administrar la mesa** está publicado desde el 25 de noviembre de 2026. El panel se publicó en la versión `96ba70bf-23bf-49bc-a018-def9bcc0c7dc`, con las migraciones 0001–0008 aplicadas. Las menciones a la publicación pendiente del panel en los apartados anteriores de trabajo describen el estado de aquellas publicaciones, ya superado.
+
+## Tres vistas de inicio · 3 de diciembre de 2026
+
+El selector «Vista de inicio» de la cabecera guarda la elección en el navegador. «Carrusel primero» es la vista inicial y mantiene el buscador y el catálogo debajo de las valoraciones. «Buscador primero» coloca el buscador arriba, seguido del carrusel con tipografía ligeramente menor y de los platos. «Platos al escribir» muestra el buscador y parte del carrusel en la primera pantalla. Al escribir, aparecen los platos que coinciden. Al vaciar la búsqueda, vuelve el carrusel si los filtros están en su estado inicial.
+
+Cloudflare activó la versión `daf2183e-08fb-46a4-9c49-0174b03326e6` al 100 %. Pasaron las 112 pruebas. En el dominio público se comprobaron las tres vistas en Chrome a 360 × 640, 390 × 844 y 1440 × 900 píxeles, incluida la vuelta desde una ficha y la elección de vista al recargar.
+
+## Avisos de respuestas y Pringue por votos · 3 de diciembre de 2026
+
+Cloudflare activó al 100 % la versión `99ba0e0f-e527-4a7e-b67f-d7abc9e3ef4b`. Cada respuesta nueva crea un aviso privado para quien firmó la valoración y para quienes ya habían respondido en ese hilo. Se excluyen quien acaba de escribir, las cuentas inactivas y quienes silenciaron el plato. El aviso abre la respuesta concreta, la enfoca y la resalta, incluso si se han publicado otras después.
+
+Cada voto activo aporta +1 o −1 al Pringue del autor de la valoración original y cuenta una vez por perfil y valoración, incluidos los votos propios. Cambiarlo sustituye su aportación y retirarlo la elimina. El saldo conserva el mínimo de cero sin deuda y el nivel se actualiza al votar. La fuente de los puntos es el voto activo vinculado a la opinión.
+
+Las migraciones `0012_avisos_respuestas.sql` y `0013_pringue_votos.sql` están aplicadas. Se ensayaron sobre la copia privada `backups/avisos-hilo-pey91QtW/d1-antes.sql` y se comprobaron los datos de las 22 tablas anteriores. En Chrome, tres perfiles de prueba verificaron el destino del aviso para el titular y otro participante, así como el cambio y la retirada del voto. La web real conservó el catálogo de 78 platos y 100 valoraciones y sirve los archivos de la compilación verificada.
+
+## Hilos y votos en las valoraciones · 3 de diciembre de 2026
+
+La versión `0276ca22-e16f-4be6-b084-e6de261271f0` introdujo los hilos y votos en Plan Bacon. En «Fotos y lista» y «Tarjetas», cada valoración original admite respuestas y votos 👍 o 👎. La portada enlaza al hilo de cada valoración destacada. La lectura es pública. Al entrar con PIN se vuelve a la conversación. Cada perfil puede publicar respuestas de hasta 500 caracteres y mantener, cambiar o retirar un voto por valoración. Los platos archivados conservan el hilo en modo de lectura.
+
+La migración `0011_hilos_valoraciones.sql` está aplicada en producción. Las respuestas y los votos se guardan por ID de opinión. La nota media, el recuento de valoraciones y el Pringue siguen calculándose a partir de sus aportaciones originales. La copia privada anterior al despliegue está en `backups/hilos-BI9Gc6Ye/d1-antes.sql` en este ordenador. El ensayo de la migración conservó los datos de las 20 tablas anteriores y superó las comprobaciones de integridad.
+
+Pasaron 108 pruebas. En Chrome con datos efímeros se verificaron el acceso con PIN, publicar y releer una respuesta, cambiar el sentido del voto y retirarlo. Tras publicar, se comprobaron ocho hilos en tres fichas y ambas vistas a 320, 390 y 1280 píxeles. El catálogo público conservó los 78 platos, las 100 valoraciones y sus medias.
+
+## Marcos de Pringue en las valoraciones · 3 de diciembre de 2026
+
+Cloudflare activó al 100 % la versión `46685bb7-02e4-4e8f-88ad-b0a07dceda83`. Las vistas «Fotos y lista» y «Tarjetas» de cada ficha rodean la foto o la inicial de cada autor con el marco de su nivel vigente. La firma incluye el número y el título del nivel. Las valoraciones de personas eliminadas conservan su atribución anónima.
+
+Pasaron las 104 pruebas. En Chrome se comprobaron las dos vistas a 320, 390 y 1280 píxeles, incluidos autores con foto, con inicial y sin cuenta. En producción se verificaron los marcos de 12 valoraciones de tres platos en móvil y escritorio. Los tres archivos del cliente servidos coinciden con la compilación verificada.
+
+## Marcos de Pringue en las fotos de perfil · 2 de diciembre de 2026
+
+Cloudflare activó al 100 % la versión `57a407a3-476c-4780-90c0-9adefe0a72c3`. El perfil público y «Mi perfil» muestran alrededor de la foto o de la inicial el marco del nivel vigente de la persona. Cada nivel del 1 al 24 tiene su propio marco. La vista previa al cambiar la foto también lo muestra.
+
+Los 24 marcos se comprobaron en Chrome con cuentas simuladas, incluidas las vistas móviles. Pasaron las 103 pruebas del proyecto. En la web publicada se abrieron los siete perfiles y el marco de cada uno coincidió con su nivel. El HTML, el JavaScript, la hoja de estilos y los 24 archivos WebP servidos coincidieron con la compilación. Durante la primera comprobación el nivel 5 devolvió un error transitorio. Las dos comprobaciones siguientes recuperaron el archivo correcto.
+
+## Abono histórico de pringue · 2 de diciembre de 2026
+
+Se abonaron en producción 249 puntos por 73 altas de platos, 85 valoraciones con foto, nota y comentario y las tres primeras publicaciones del menú de El Volante de los días 25 y 26 de noviembre y 1 de diciembre. La revisión original de cada menú permitió verificar su autor. Una valoración histórica carecía de comentario. Los cambios de nombre anteriores al registro de pringue carecen de historial suficiente para atribuir descuentos.
+
+Las 85 valoraciones abonadas tienen una base de 2 puntos para las rectificaciones. Se cotejaron los 161 abonos con la copia anterior a la instalación y se verificaron los títulos de las siete cuentas en la web pública. La copia previa al abono, el ensayo y la conciliación con D1 están en `backups/pringue-recalculo-fOkMDHuS/`, fuera de Git.
+
+## Pringue · publicado el 1 de diciembre de 2026
+
+Cloudflare activó la versión `67578bce-933a-4908-8a62-3a0b04dd1c97` al 100 % a las 23:46 (hora de Madrid). La versión anterior era `873dd0d6-485e-4d6a-87f6-c7d8a746948a`. [Abrir la guía publicada](https://plan-bacon.plan-bacon.workers.dev/#/pringue).
+
+La migración `0010_pringue.sql` inicia la cuenta en cero. Conserva los platos, las valoraciones y sus autores. Los 24 títulos y sus umbrales reproducen el PDF «Sistema de pringue». La guía pública en `#/pringue` muestra los niveles 1 a 4 (0, 2, 6 y 10 puntos) y las cinco acciones. La firma de cada valoración y el perfil público muestran el título actual. El saldo exacto, el progreso y los motivos de los descuentos se consultan con la sesión del titular.
+
+- Un plato creado suma 1. El primer menú del restaurante en la fecha de Madrid suma 2 a quien lo publica. Cada ficha nueva da su único punto a quien la crea, también si se incorpora al editar el menú. Retirar y volver a publicar el menú conserva el primer abono.
+- Cada experiencia con foto, nota y comentario suma 2. Un dictamen de invalidez sustituye ese resultado por −1. Las rectificaciones restauran su valor de origen. Una valoración anterior a la instalación conserva el valor de origen 0.
+- Corregir un nombre erróneo resta 1 a quien escribió ese nombre. Un cambio de carta vale cero. En los platos anteriores a la migración se toma al creador registrado como autor inicial del nombre, porque el catálogo antiguo no guarda el historial de renombrados. Cada cambio posterior identifica a su autor.
+- El saldo tiene suelo en cero y el nivel depende del saldo vigente. La persona puede pedir una rectificación desde «Mis descuentos». La administración decide los casos en «Incidencias de pringue». Las reglas de puntuación son fijas.
+
+Antes de publicar se exportó D1 y se ensayó la migración 0010 sobre la copia restaurada. Se compararon todos los valores de las columnas anteriores en las 18 tablas existentes. Producción confirmó la migración, los tres disparadores de pringue, cero referencias inválidas y cero movimientos iniciales. La copia privada y las comprobaciones quedaron en `backups/pringue-publicacion-lrgXUM10/`, fuera de Git.
+
+En la web pública, Chrome abrió la guía desde el catálogo, comprobó los cuatro títulos y las cinco acciones a 360 y 1280 px y siguió una valoración real hasta el perfil de su autor. La firma coincidió en ambos sitios, la foto cargó y las consultas de saldo e incidencias exigieron sesión. Los siete archivos servidos coincidieron con la compilación. El catálogo público conservó los 73 platos y sus 86 valoraciones.
+
+Pasaron las 103 pruebas del proyecto. Con la misma compilación publicada y dos cuentas en una base aislada, se comprobó una rectificación completa en el navegador. El saldo pasó de 16 a 13 al invalidarse una valoración y volvió a 16 al rectificar.
+
+## Notificaciones privadas · 1 de diciembre de 2026
+
+Versión de Cloudflare `873dd0d6-485e-4d6a-87f6-c7d8a746948a`, publicada al 100 %. La migración `0009_notificaciones.sql` genera avisos desde su instalación. El punto en el avatar cuenta las entradas pendientes del perfil con sesión. La bandeja se abre desde el menú del avatar o desde «Mi perfil».
+
+- Cada nuevo «Me gusta» avisa a su destinatario. Al abrir el aviso se muestra la lista privada. Retirar el «Me gusta» elimina su aviso.
+- Una nueva valoración avisa a las otras cuentas activas que ya valoraron esa misma ficha. La bandeja agrupa las publicaciones pendientes de un plato y abre la más reciente que figuraba en la entrada. Una publicación posterior al abrir la bandeja conserva su propio aviso pendiente. Las ediciones y los reintentos de publicación conservan el estado de los avisos.
+- Silenciar un plato marca sus avisos pendientes como leídos y desactiva los siguientes para ese perfil. «Platos silenciados» permite reactivarlos. El enlace a una valoración usa `#/platos/ID/opiniones/ID_OPINION`.
+- Verificación con 98 pruebas y un recorrido en Chrome móvil con tres perfiles de prueba en una instalación efímera. Se ensayó la migración sobre una copia restaurada y se comprobó la igualdad de las 17 tablas anteriores y la integridad de sus relaciones. Tras el despliegue, las dos rutas privadas exigieron sesión, la ficha abrió la valoración exacta con su foto y el catálogo público conservó los 73 platos y sus 86 valoraciones. D1 confirmó los dos disparadores y cero referencias inválidas.
 
 ## Portadas para comparar · 1 de diciembre de 2026
 
@@ -166,7 +382,7 @@ F1, F2, F5 y F6 están publicadas desde el 24 de noviembre de 2026. La copia de 
 
 ## Pendientes
 
-- [ ] Probar con el grupo las tres portadas publicadas y decidir cuál ayuda más a elegir qué pedir.
+- [x] Elegida la portada con el carrusel primero y el catálogo debajo del buscador.
 
 - [ ] Explorar **«Me lo pido por ti»** (idea de producto, 26 de noviembre de 2026). Al elegir un plato, la persona puede señalar la opinión concreta que la convenció. Después de comer, recupera esa opinión y puede responder a su autor con su propia foto, nota y comentario. La respuesta se publica como valoración del plato. La hipótesis es que tener a alguien a quien contarle cómo salió el pedido despierta las ganas de valorar y que ver el efecto de una recomendación anima a su autor a escribir otra. En una prueba, observar cuántas elecciones terminan en una valoración espontánea y quién vuelve a valorar en otra comida.
 
@@ -176,18 +392,20 @@ F1, F2, F5 y F6 están publicadas desde el 24 de noviembre de 2026. La copia de 
   - **En la ficha del plato.** Mostrar cuántos puntos te separan de la persona que va justo por delante. Al publicar, enseñar en el momento si has empatado o ganado un puesto. La clasificación completa se puede consultar aparte.
   - **Qué observar en la prueba.** Si quienes suelen marcharse sin valorar publican por iniciativa propia para empatar o ganar un puesto, y si vuelven a hacerlo en comidas posteriores.
 
-- [ ] Explorar **hilos de comentarios en las valoraciones**. Cada valoración abre un hilo donde cualquiera puede preguntar o responder, incluso antes de probar el plato. La cabecera identifica la valoración con autor, foto, puntuación y texto. Debajo, «Conversación» reúne los comentarios, incluidas las respuestas del autor. La ficha muestra por separado el número de valoraciones y el de comentarios. Solo las valoraciones cuentan para la media.
-  - «Responder» añade un comentario. «También lo probé · Valorar» permite publicar otra valoración con foto, nota y texto propios. Aparece en la ficha del plato y queda enlazada desde el hilo original. Cuenta una sola vez.
+- [x] Los hilos de respuestas y votos están publicados desde el 3 de diciembre. Solo las valoraciones originales cuentan para la media.
+
+- [ ] Explorar **«También lo probé · Valorar»**. Permitir publicar desde un hilo otra valoración con foto, nota y texto propios. Debería aparecer en la ficha del plato y quedar enlazada desde el hilo original, contando una sola vez.
   - En una prueba, observar si quienes preguntan antes de pedir vuelven después a contar cómo les fue el plato y publican su propia valoración.
 
-- [ ] Diseñar un **sistema de notificaciones para usuarios**. Cada persona podrá consultar en su perfil los eventos que le conciernan y abrir la valoración, la foto o la conversación que dio origen al aviso. Ejemplos para revisar según las funciones disponibles: alguien le da «Me gusta» a su perfil, reacciona a una aportación suya, le hace una pregunta, responde a un comentario suyo o publica cómo le fue un plato que pidió por su recomendación. Definir para cada evento quién debe recibirlo. Los «Me gusta» del perfil seguirán siendo privados para quien los recibe.
+- [x] La bandeja ya incluye «Me gusta», nuevas valoraciones y respuestas en hilos. Los avisos móviles opcionales se publicaron el 12 de diciembre.
+- [ ] Comprobar la recepción en Android y iPhone físicos. Valorar nuevos tipos de aviso si se incorporan reacciones adicionales o «Me lo pido por ti».
 
 - [ ] Permitir iniciar sesión en Plan Bacon con una cuenta de **Google** o de **Apple**.
 
 - [ ] Lectura automática de menús aplazada por decisión del usuario. Retomarla con imágenes reales de varios restaurantes y revisión previa a guardar; [alcance y alternativas](#pendiente-lectura-automática-de-menús).
 
 - CA-11 con dos móviles reales: cámara, galería, orientación y recuperación cruzada. Aún no se ha registrado esta comprobación ni una transformación de una foto real en producción.
-- Ensayar una restauración de copia D1 + R2 en un entorno separado.
+- [x] Restauración conjunta comprobada el 1 de diciembre de 2026. Se exportó D1 y se copiaron mediante GET las dos imágenes de cada valoración, conservando las claves de R2. La restauración se hizo en D1 y R2 locales de Miniflare. Pasaron las comprobaciones de integridad y claves foráneas. Tras reiniciar el simulador, la API devolvió las 86 valoraciones de 64 fichas con su clave de foto original. Los 172 JPEG (86 fotos y 86 miniaturas) se pudieron decodificar y la aplicación restaurada los sirvió con el mismo SHA-256 que la copia. El alcance comprende las imágenes referenciadas por esas valoraciones.
 - Clonar en el segundo ordenador y comprobar el arranque local. Autorizar Cloudflare allí solo si se necesita publicar o hacer mantenimiento remoto.
 
 ## Slider de cocina · 15 de noviembre de 2026

@@ -1,0 +1,9 @@
+.lab-tasting { display: grid; gap: var(--space-3); padding-block: var(--space-3); }
+.lab-tasting select { display: block; margin-top: var(--space-2); }
+.lab-tasting > h3:not(:first-child) { padding-top: var(--space-4); border-top: 1px solid var(--line); }
+.lab-tasting > a { justify-self: start; }
+.lab-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); gap: .75rem; }
+.lab-portion { display: flex; flex-direction: column; gap: var(--space-2); font-size: .9375rem; min-width: 0; }
+.lab-portion .catalog-photo { position: relative; overflow: hidden; background: var(--tint); border-radius: var(--radius); }
+.lab-portion p { flex: 1; }
+.lab-portion[data-picked=true] button.secondary { background: var(--ink); color: var(--gold); }

@@ -26,7 +26,7 @@ Pruebas nuevas aprobadas:
 - Se rechaza editar una opinión desde otro perfil o desde otro plato.
 - Reintentos y dos envíos simultáneos con la misma clave de solicitud producen una sola opinión; nuevas solicitudes del mismo perfil producen opiniones distintas. Incluye pérdida de respuesta después de confirmar en D1.
 - Orden por puntuación descendente; en empate, publicación más reciente. Orden por fecha descendente por defecto. La miniatura y la media no dependen del orden de la ficha.
-- Prueba de interfaz con dos opiniones propias: ambas ofrecen edición independiente; «Añadir valoración» abre un formulario nuevo con foto y puntuación obligatorias.
+- Prueba de interfaz con dos opiniones propias: ambas ofrecen edición independiente; «Valorar plato» abre un formulario nuevo con foto y puntuación obligatorias.
 - Migración 0001 → 0002 comprobada con un registro previo: ID, foto, fechas, firma, comentario y puntuación conservados; después admite más opiniones del mismo perfil.
 
 Revisión adicional en navegador: ficha conservada con sus dos opiniones, formulario de alta vacío aunque Alexandre ya tenga una opinión, botón de edición en la tarjeta propia y orden por puntuación confirmado (100, 80). A 360 px no hay desbordamiento horizontal (`scrollWidth == clientWidth`, 345/345 descontando la barra vertical). Captura: `screenshots/valoraciones-orden.png`.

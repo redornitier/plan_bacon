@@ -1,5 +1,10 @@
 # Plan Bacon: guía para trabajar en el repositorio
 
+## Al iniciar cada chat
+
+- Lee primero el [contexto de Plan Bacon](docs/CONTEXTO.md) y las entradas más recientes de [ESTADO.md](docs/ESTADO.md). Distingue lo que ya funciona de las propuestas pendientes antes de continuar con el encargo.
+- Si cambia una decisión duradera o se resuelve una propuesta recogida en el contexto, actualiza `docs/CONTEXTO.md` en el mismo trabajo. Mantén el detalle de las publicaciones y pruebas en `docs/ESTADO.md`.
+
 ## Antes de cambiar código
 
 - Lee `README.md`, `docs/ESTADO.md` y `docs/DOS_ORDENADORES.md`.

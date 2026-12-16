@@ -22,23 +22,61 @@ test('CA-08 UI: a new review needs a photo, a comment and an explicitly chosen s
   let saved = false;
   globalThis.fetch = async () => { calls++; return Response.json({ opinion: { id: 1 } }); };
   const view = render(<ReviewForm dish={dish} profile={profile} onCancel={() => {}} onSaved={() => { saved = true; }}/>);
-  await waitFor(() => assert.ok(view.getByRole('button', { name: 'Guardar como Alexandre' })));
-  fireEvent.click(view.getByRole('button', { name: 'Guardar como Alexandre' }));
+  // The form mounts after IndexedDB resolves the local draft.
+  await waitFor(() => assert.ok(view.container.querySelector('form.review-form')), { timeout: 5000 });
+  fireEvent.click(view.getByRole('button', { name: 'Publicar valoración' }));
   assert.ok(view.getByText('Añade una foto de tu ración.'));
   assert.ok(view.getByText('Elige una puntuación entre 1 y 100.'));
   assert.ok(view.getByText('Escribe un comentario.'));
   assert.equal(calls, 0);
   fireEvent.change(view.getByRole('textbox', { name: /Comentario/i }), { target: { value: 'Bien doradas.' } });
   fireEvent.change(view.getByLabelText('Galería'), { target: { files: [file] } });
-  fireEvent.click(view.getByRole('button', { name: 'Guardar como Alexandre' }));
+  fireEvent.click(view.getByRole('button', { name: 'Publicar valoración' }));
   assert.equal(calls, 0);
   assert.equal(view.getByRole('slider').getAttribute('aria-invalid'), 'true');
   assert.equal(view.queryByText('Añade una foto de tu ración.'), null);
   // Explicit selection of the initial midpoint is valid too.
   fireEvent.pointerUp(view.getByRole('slider'));
-  fireEvent.click(view.getByRole('button', { name: 'Guardar como Alexandre' }));
+  fireEvent.click(view.getByRole('button', { name: 'Publicar valoración' }));
   await waitFor(() => assert.equal(saved, true));
   assert.equal(calls, 1);
+});
+
+test('Precise score controls only appear after a choice and respect both limits', () => {
+  const chosen: number[] = [];
+  const props = { dishName: dish.nombre, onChange: (value: number) => chosen.push(value), invalid: false, disabled: false };
+  const view = render(<RatingSlider {...props} dedicated value={null}/>);
+  assert.equal(view.queryByRole('button', { name: 'Sumar un punto' }), null);
+  for (const value of [1, 99, 100]) {
+    view.rerender(<RatingSlider {...props} dedicated value={value}/>);
+    fireEvent.click(view.getByRole('button', { name: 'Restar un punto' }));
+    fireEvent.click(view.getByRole('button', { name: 'Sumar un punto' }));
+  }
+  assert.deepEqual(chosen, [2, 98, 100, 99]);
+});
+
+test('An invalid replacement photo never publishes the previous one without an explicit decision', async () => {
+  const target = { ...dish, id: 'keep-photo' };
+  const previous: Opinion = { id: 8, plato_id: target.id, perfil_id: profile.id, nombre_visible: profile.nombre_visible, valoracion: 76, foto_clave: 'published-photo', comentario: 'Muy cremosas', creada_en: '2026-11-10T10:00:00Z', actualizada_en: '2026-11-10T10:00:00Z' };
+  const updates: FormData[] = [];
+  globalThis.fetch = async (_url, init) => {
+    updates.push(init!.body as FormData);
+    return Response.json({ opinion: previous });
+  };
+  let saved = false;
+  const view = render(<ReviewForm dish={target} profile={profile} previous={previous} onCancel={() => {}} onSaved={() => { saved = true; }}/>);
+  const gallery = await view.findByLabelText('Galería');
+  fireEvent.change(gallery, { target: { files: [new File(['texto'], 'documento.txt', { type: 'text/plain' })] } });
+  const save = view.getByRole('button', { name: 'Guardar cambios' });
+  fireEvent.click(save);
+  assert.match(view.getByRole('alert').textContent!, /JPEG/);
+  assert.equal(document.activeElement, gallery);
+  assert.equal(updates.length, 0);
+  fireEvent.click(view.getByRole('button', { name: /Continuar con la foto/ }));
+  fireEvent.click(save);
+  await waitFor(() => assert.equal(saved, true));
+  assert.equal(updates.length, 1);
+  assert.equal(updates[0].has('foto'), false);
 });
 
 test('A visible required comment rejects empty and whitespace-only text and shows the counter near the limit', async () => {
@@ -46,7 +84,7 @@ test('A visible required comment rejects empty and whitespace-only text and show
   globalThis.fetch = async () => { calls++; return Response.json({ opinion: { id: 2 } }); };
   const view = render(<ReviewForm dish={{ ...dish, id: 'required-comment' }} profile={profile} onCancel={() => {}} onSaved={() => {}}/>);
   const field = await view.findByRole('textbox', { name: /Comentario/i }) as HTMLTextAreaElement;
-  const save = view.getByRole('button', { name: 'Guardar como Alexandre' });
+  const save = view.getByRole('button', { name: 'Publicar valoración' });
   assert.ok(field.required);
   assert.match(field.labels![0].textContent!, /Comentario\s*\*/);
   assert.equal(view.queryByText('Borrador guardado en este dispositivo'), null);
@@ -84,7 +122,7 @@ test('Editing a published opinion without a comment requires text and keeps the 
   let saved = false;
   const view = render(<ReviewForm dish={target} profile={profile} previous={previous} onCancel={() => {}} onSaved={() => { saved = true; }}/>);
   const field = await view.findByRole('textbox', { name: /Comentario/i }) as HTMLTextAreaElement;
-  const save = view.getByRole('button', { name: 'Guardar como Alexandre' });
+  const save = view.getByRole('button', { name: 'Guardar cambios' });
   assert.equal(field.value, '');
   fireEvent.click(save);
   assert.ok(view.getByText('Escribe un comentario.'));
@@ -118,15 +156,17 @@ for (const editing of [false, true]) test(`CA-07 UI: ${editing ? 'replacement' :
   fireEvent.change(view.getByLabelText('Galería'), { target: { files: [file] } });
   fireEvent.change(view.getByRole('slider'), { target: { value: '73' } });
   fireEvent.change(view.getByRole('textbox'), { target: { value: 'Comentario que no debe perderse.' } });
+  const firstAction = editing ? 'Guardar cambios' : 'Publicar valoración';
+  const retryAction = editing ? 'Reintentar edición' : 'Reintentar publicación';
   for (let attempt = 0; attempt < 2; attempt++) {
-    fireEvent.click(view.getByRole('button', { name: /Guardar como Alexandre/ }));
+    fireEvent.click(view.getByRole('button', { name: attempt ? retryAction : firstAction }));
     await waitFor(() => assert.ok(view.getByRole('alert')));
     assert.equal((view.getByRole('slider') as HTMLInputElement).value, '73');
     assert.equal((view.getByRole('textbox') as HTMLTextAreaElement).value, 'Comentario que no debe perderse.');
     assert.match(view.getByAltText('Foto de tu ración').getAttribute('src')!, /^blob:/);
     assert.equal(saved, 0);
   }
-  fireEvent.click(view.getByRole('button', { name: /Guardar como Alexandre/ }));
+  fireEvent.click(view.getByRole('button', { name: retryAction }));
   await waitFor(() => assert.equal(saved, 1));
   assert.equal(attempts, 3);
   assert.ok(urls.every(u => u === `/api/platos/dish/opiniones${editing ? '/1' : ''}`));
@@ -154,10 +194,10 @@ test('A synchronous form preparation failure releases the save button for an in-
   globalThis.fetch = async () => { requests++; return Response.json({ opinion: { id: 2 } }); };
   const view = await fillReview('prepare', () => { saved = true; });
   t.mock.method(FormData.prototype, 'set', () => { throw new Error('Cannot prepare form'); }, { times: 1 });
-  fireEvent.click(view.getByRole('button', { name: /Guardar como Alexandre/ }));
+  fireEvent.click(view.getByRole('button', { name: 'Publicar valoración' }));
   await view.findByText(/No se pudo preparar el envío/);
   assert.equal(requests, 0);
-  fireEvent.click(view.getByRole('button', { name: /Reintentar.*Guardar como Alexandre/ }));
+  fireEvent.click(view.getByRole('button', { name: 'Reintentar publicación' }));
   await waitFor(() => assert.equal(saved, true));
   assert.equal(requests, 1);
 });
@@ -178,7 +218,7 @@ for (const stop of ['cancel', 'timeout']) test(`A stalled upload can recover aft
   };
   const view = await fillReview(stop, () => { saved = true; });
   if (stop === 'timeout') t.mock.timers.enable({ apis: ['setTimeout'] });
-  fireEvent.click(view.getByRole('button', { name: /Guardar como Alexandre/ }));
+  fireEvent.click(view.getByRole('button', { name: 'Publicar valoración' }));
   await act(async () => { await sending; });
   assert.ok(view.getByText(/Enviando la foto y esperando confirmación/));
   if (stop === 'timeout') {
@@ -189,7 +229,7 @@ for (const stop of ['cancel', 'timeout']) test(`A stalled upload can recover aft
   }
   await view.findByText(/No hemos recibido la confirmación/);
   assert.equal(saved, false);
-  fireEvent.click(view.getByRole('button', { name: /Reintentar.*Guardar como Alexandre/ }));
+  fireEvent.click(view.getByRole('button', { name: 'Reintentar publicación' }));
   await waitFor(() => assert.equal(saved, true));
   assert.equal(forms.length, 2);
   assert.ok(forms[0].get('solicitud_id'));
@@ -210,12 +250,12 @@ test('A confirmed review with failed draft cleanup can retry cleanup without pub
     t.mock.method(indexedDB, 'open', () => { throw new Error('Local storage unavailable'); }, { times: 1 });
     return Response.json({ opinion: { id: 4 } });
   };
-  fireEvent.click(view.getByRole('button', { name: /Guardar como Alexandre/ }));
+  fireEvent.click(view.getByRole('button', { name: 'Publicar valoración' }));
   await view.findByText(/Queda una copia del borrador/);
-  assert.ok(view.getByText('Tu valoración ya está publicada.'));
+  assert.ok(view.getByText('Valoración publicada.'));
   assert.equal(view.queryByRole('alert'), null);
   assert.equal(saved, false);
-  fireEvent.click(view.getByRole('button', { name: 'Retirar borrador publicado' }));
+  fireEvent.click(view.getByRole('button', { name: 'Retirar copia del borrador' }));
   await waitFor(() => assert.equal(saved, true));
   assert.equal(publications, 1);
 });
@@ -231,7 +271,7 @@ test('Dish UI: add another opinion, edit either own opinion and order by date or
   sessionStorage.setItem('plan-bacon-profile', profile.id);
   dom.window.history.replaceState(null, '', '/#/platos/dish');
   const view = render(<App/>);
-  await waitFor(() => assert.ok(view.getByRole('button', { name: 'Añadir valoración' })));
+  await waitFor(() => assert.ok(view.getByRole('button', { name: 'Valorar plato' })));
   const values = () => Array.from(view.container.querySelectorAll('article .rating-number')).map(n => n.textContent);
   assert.deepEqual(values(), ['70/100', '60/100', '90/100']);
   fireEvent.change(view.getByLabelText('Ordenar valoraciones'), { target: { value: 'rating' } });
@@ -242,12 +282,12 @@ test('Dish UI: add another opinion, edit either own opinion and order by date or
   fireEvent.click(view.getByRole('button', { name: /Editar mi valoración de 90 puntos/ }));
   await waitFor(() => assert.equal((view.getByRole('slider') as HTMLInputElement).value, '90'));
   fireEvent.click(view.getByRole('button', { name: 'Volver al plato' }));
-  await waitFor(() => assert.ok(view.getByRole('button', { name: 'Añadir valoración' })));
+  await waitFor(() => assert.ok(view.getByRole('button', { name: 'Valorar plato' })));
   fireEvent.click(view.getByRole('button', { name: /Editar mi valoración de 60 puntos/ }));
   await waitFor(() => assert.equal((view.getByRole('slider') as HTMLInputElement).value, '60'));
   fireEvent.click(view.getByRole('button', { name: 'Volver al plato' }));
-  await waitFor(() => assert.ok(view.getByRole('button', { name: 'Añadir valoración' })));
-  fireEvent.click(view.getByRole('button', { name: 'Añadir valoración' }));
+  await waitFor(() => assert.ok(view.getByRole('button', { name: 'Valorar plato' })));
+  fireEvent.click(view.getByRole('button', { name: 'Valorar plato' }));
   await waitFor(() => assert.equal(view.getByRole('slider').getAttribute('aria-valuetext')?.startsWith('Sin elegir'), true));
   assert.equal(view.queryByText('Conservamos tu foto actual'), null);
 });

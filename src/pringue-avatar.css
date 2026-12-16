@@ -1,0 +1,35 @@
+.pringue-avatar {
+  --portrait-size: 56px;
+  position: relative;
+  display: inline-block;
+  width: min(100%, calc(var(--portrait-size) * var(--frame-scale)));
+  aspect-ratio: 1;
+  container-type: inline-size;
+  vertical-align: middle;
+}
+
+.review-author-link > .pringue-avatar {
+  --portrait-size: 34px;
+  width: min(56px, calc(var(--portrait-size) * var(--frame-scale)));
+  flex: none;
+}
+
+.pringue-avatar > .avatar {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: calc(100% / var(--frame-scale));
+  height: calc(100% / var(--frame-scale));
+  transform: translate(-50%, -50%);
+  border: 0;
+  box-shadow: none;
+  font-size: calc(43cqi / var(--frame-scale));
+}
+
+.pringue-avatar-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}

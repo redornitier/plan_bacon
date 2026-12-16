@@ -1,3 +1,5 @@
+import { Icon } from './Icon';
+import { PageHeading } from './PageHeading';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { charLength, cleanName, normalizeName } from '../shared/domain';
@@ -32,47 +34,77 @@ function matchLine(line: DraftLine, catalog: IndexedDish[]) {
   return { exact, suggestions, selected, needsChoice, choiceChanged };
 }
 
-function MenuRow({ line, position, catalog, match, onEdit, onChoose, onRemove }: {
-  line: DraftLine; position: number; catalog: IndexedDish[]; match: ReturnType<typeof matchLine>;
-  onEdit: (value: string) => void; onChoose: (value: string | null, name?: string) => void; onRemove: () => void;
+function MenuRow({ line, position, catalog, match, issue, onEdit, onChoose, onRemove, onAdvance }: {
+  line: DraftLine; position: number; catalog: IndexedDish[]; match: ReturnType<typeof matchLine>; issue?: string;
+  onEdit: (value: string) => void; onChoose: (value: string | null, name?: string) => void;
+  onRemove: () => void; onAdvance: () => void;
 }) {
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
+  const input = useRef<HTMLTextAreaElement>(null);
   const { selected, suggestions, exact, needsChoice } = match;
+  const name = normalizeName(line.name);
   const search = normalizeName(query);
-  const candidates = searching ? catalog.filter(dish => dish.names.some(name => name.includes(search))) : [];
-  const named = !!cleanName(line.name);
-  function choose(id: string | null) {
+  const candidates = searching ? catalog.filter(dish => dish.names.some(value => value.includes(search))) : [];
+  // Complete a fragment with a catalog name. Only a deliberate link keeps the text as a new alias.
+  const completions = !searching && name.length >= 2 && !needsChoice && !selected && line.choice === undefined
+    ? catalog.filter(dish => dish.names.some(value => value.includes(name))).slice(0, 3) : [];
+  function closeSearch() {
+    setSearching(false); setQuery(''); input.current?.focus();
+  }
+  function choose(id: string | null, complete = false) {
     const dish = catalog.find(item => item.id === id);
-    onChoose(id, !named && dish ? dish.nombre : undefined);
-    setSearching(false); setQuery('');
+    onChoose(id, (!name || complete) && dish ? dish.nombre : undefined);
+    closeSearch();
   }
   return <li className="menu-line">
-    <div className="menu-line-name"><label className="sr-only" htmlFor={`name-${line.key}`}>Plato {position}</label>
-      <input id={`name-${line.key}`} value={line.name} placeholder="Nombre del plato" required onChange={e => {
-        setSearching(false); setQuery(''); onEdit(e.target.value);
-      }}/>
-      <button type="button" className="text-button menu-remove" aria-label={`Quitar plato ${position}`} onClick={onRemove}>Quitar</button>
+    <div className="menu-line-name">
+      <label className="sr-only" htmlFor={`name-${line.key}`}>Plato {position}</label>
+      <span className="menu-number" aria-hidden="true">{position}</span>
+      <textarea id={`name-${line.key}`} rows={1} ref={input} value={line.name} placeholder="Nombre del plato" required autoComplete="off"
+        aria-invalid={!!issue} aria-describedby={issue ? `issue-${line.key}` : undefined} enterKeyHint="next"
+        onKeyDown={e => {
+          if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+          e.preventDefault();
+          onAdvance();
+        }}
+        onChange={e => { setSearching(false); setQuery(''); onEdit(e.target.value.replace(/[\r\n]+/g, ' ')); }}/>
+      <button type="button" className="text-button menu-remove" aria-label={`Quitar plato ${position}`} onClick={onRemove}>
+        <Icon name="close"/><span>Quitar</span>
+      </button>
     </div>
     <div className="menu-line-match">
-      {named && (selected ? <span className="menu-known">{normalizeName(selected.nombre) === normalizeName(line.name) ? 'Ya está en el catálogo' : `Ficha del catálogo · ${selected.nombre}`}</span>
-        : needsChoice ? <><p>{match.choiceChanged ? 'La ficha elegida ha cambiado. Revisa el vínculo.' : '¿Es alguno de estos platos del catálogo?'}</p><div className="menu-choices">
-          {suggestions.map(dish => <button key={dish.id} type="button" onClick={() => choose(dish.id)}>{dish.nombre}</button>)}
-          {!exact && <button type="button" onClick={() => choose(null)}>Crear ficha nueva</button>}
+      {issue && <p className="field-error" id={`issue-${line.key}`} role="alert">{issue}</p>}
+      {completions.length > 0 && <div className="menu-choices">
+        <p>Completar con el nombre del catálogo</p>
+        {completions.map(dish => <button className="secondary" key={dish.id} type="button" onClick={() => choose(dish.id, true)}>{dish.nombre}</button>)}
+      </div>}
+      {name && !completions.length && (!issue || needsChoice) && (selected ? <span className="menu-known"><Icon name="check" size={16}/>{normalizeName(selected.nombre) === name ? 'Ya está en el catálogo' : `Ficha del catálogo · ${selected.nombre}`}</span>
+        : needsChoice ? <><p>{match.choiceChanged ? 'La ficha elegida ha cambiado. Revisa el vínculo.' : '¿Es el mismo plato con otro nombre? Vincula su ficha o crea una nueva.'}</p><div className="menu-choices">
+          {suggestions.map(dish => <button key={dish.id} type="button" className="secondary" onClick={() => choose(dish.id)}>{dish.nombre}</button>)}
+          {!exact && <button type="button" className="secondary" onClick={() => choose(null)}><Icon name="plus" size={16}/>Crear ficha nueva</button>}
         </div></> : <span>Se añadirá al catálogo</span>)}
       {!exact && catalog.length > 0 && <>
         <button type="button" className="text-button menu-lookup" aria-expanded={searching} onClick={() => setSearching(!searching)}>
-          {searching ? 'Cerrar búsqueda' : selected ? 'Cambiar ficha' : 'Buscar una ficha'}
+          {!searching && <Icon name="search" size={16}/>}{searching ? 'Cerrar búsqueda' : selected ? 'Cambiar ficha' : 'Buscar una ficha'}
         </button>
-        {searching && <div className="menu-search-dish">
+        {searching && <div className="menu-search-dish" onKeyDown={e => {
+          if (e.key === 'Escape') { e.preventDefault(); closeSearch(); }
+        }}>
           <label htmlFor={`search-${line.key}`}>Buscar en el catálogo del restaurante</label>
-          <input id={`search-${line.key}`} type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Nombre de la ficha"/>
+          <input id={`search-${line.key}`} type="search" autoFocus value={query} onChange={e => setQuery(e.target.value)}
+            placeholder="Nombre de la ficha" onKeyDown={e => {
+              if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+              e.preventDefault();
+              if (candidates.length === 1) choose(candidates[0].id);
+              else document.getElementById(`pick-${line.key}`)?.focus();
+            }}/>
           <label className="sr-only" htmlFor={`pick-${line.key}`}>Usar ficha para el plato {position}</label>
           <select id={`pick-${line.key}`} value="" onChange={e => { if (e.target.value) choose(e.target.value); }}>
             <option value="">{candidates.length ? 'Elegir ficha…' : 'Ninguna coincidencia'}</option>
             {candidates.map(dish => <option key={dish.id} value={dish.id}>{dish.nombre}</option>)}
           </select>
-          {named && <button type="button" className="text-button" onClick={() => choose(null)}>Crear ficha nueva</button>}
+          {name && !needsChoice && <button type="button" className="text-button" onClick={() => choose(null)}>Crear ficha nueva</button>}
         </div>}
       </>}
     </div>
@@ -110,11 +142,30 @@ export function DailyMenu({ restaurant, profile, onSaved, onWithdrawn, onCancel 
   const lifetime = useRef<AbortController | null>(null);
   const catalog = useMemo(() => menu?.catalogo.map(indexDish) ?? [], [menu]);
   const matches = useMemo(() => lines.map(line => matchLine(line, catalog)), [lines, catalog]);
+  const [issueKey, setIssueKey] = useState('');
+  const confirmText = useRef<HTMLParagraphElement>(null);
+  useEffect(() => { if (decision) confirmText.current?.focus(); }, [decision]);
+  const add = useRef<HTMLButtonElement>(null);
+  const publish = useRef<HTMLButtonElement>(null);
+  const names = lines.map(line => cleanName(line.name));
+  const seen = new Map<string, number>();
+  const issues = names.map((name, i) => {
+    if (!name || charLength(name) > 80) return `Escribe un nombre de entre 1 y 80 caracteres para el plato ${i + 1}.`;
+    const normalized = normalizeName(name);
+    const earlier = seen.get(normalized);
+    if (earlier !== undefined) return `Nombre repetido. Ya aparece en el plato ${earlier + 1}. Corrígelo o quita una de las líneas.`;
+    seen.set(normalized, i);
+    if (matches[i].needsChoice) return `En el plato ${i + 1}, elige una ficha del catálogo o «Crear ficha nueva».`;
+  });
+  const additions = matches.filter((match, i) => !match.selected && !issues[i]).length;
+  const total = names.filter(Boolean).length;
+  const firstIssue = issues.findIndex(Boolean);
+
   function presentSnapshot(data: DailyMenuSnapshot, drafts: MenuDraft[], available: boolean) {
     const [current, ...others] = drafts;
     const outdated = !!current && current.revision !== data.revision;
     setMenu(data); setLines(current ? current.lines : data.platos.length ? savedLines(data.platos) : [{ key: crypto.randomUUID(), name: '' }]);
-    setDraft(current ?? null); setRestored(!!current); setOtherDrafts(others);
+    setIssueKey(''); setDraft(current ?? null); setRestored(!!current); setOtherDrafts(others);
     setStorageAvailable(available && (!current || menuDraftPersisted(current)));
     setStale(outdated); setLatest(outdated ? data : null); setDecision(null);
     setError(outdated ? 'El menú publicado ha cambiado desde que empezaste el borrador.' : '');
@@ -133,7 +184,7 @@ export function DailyMenu({ restaurant, profile, onSaved, onWithdrawn, onCancel 
       token: crypto.randomUUID(), revision, lines: next, updatedAt: Date.now(),
     };
     setStorageAvailable(saveMenuDraft(record, draft));
-    setDraft(record); setLines(next); setRestored(false); setDecision(null); setError('');
+    setIssueKey(''); setDraft(record); setLines(next); setRestored(false); setDecision(null); setError('');
   }
 
   useEffect(() => {
@@ -170,6 +221,26 @@ export function DailyMenu({ restaurant, profile, onSaved, onWithdrawn, onCancel 
     editLines([...lines, { key, name: '' }]);
   }
 
+  function showIssue(i: number) {
+    if (!issues[i]) return false;
+    setIssueKey(lines[i].key);
+    document.getElementById(`name-${lines[i].key}`)?.focus();
+    return true;
+  }
+
+  function advance(i: number) {
+    if (showIssue(i)) return;
+    if (lines[i + 1]) document.getElementById(`name-${lines[i + 1].key}`)?.focus();
+    else if (lines.length < 100) addLine();
+    else publish.current?.focus();
+  }
+
+  function remove(i: number) {
+    focusNewLine.current = lines[i + 1]?.key ?? lines[i - 1]?.key ?? null;
+    editLines(lines.filter((_, n) => n !== i));
+    if (!focusNewLine.current) add.current?.focus();
+  }
+
   function updateLine(key: string, change: Partial<DraftLine>) {
     editLines(lines.map(line => line.key === key ? { ...line, ...change } : line));
   }
@@ -187,11 +258,7 @@ export function DailyMenu({ restaurant, profile, onSaved, onWithdrawn, onCancel 
   async function confirm(event: FormEvent) {
     event.preventDefault();
     if (!menu || !lines.length || busy || stale || decision) return;
-    const names = lines.map(line => cleanName(line.name));
-    if (names.some(name => !name || charLength(name) > 80)) { setError('Cada plato necesita un nombre de entre 1 y 80 caracteres.'); return; }
-    if (new Set(names.map(normalizeName)).size < names.length) { setError('Hay un nombre repetido. Corrígelo o quita una de las líneas.'); return; }
-    const unresolved = matches.findIndex(match => match.needsChoice);
-    if (unresolved !== -1) { setError(`En el plato ${unresolved + 1}, elige una ficha del catálogo o «Crear ficha nueva».`); return; }
+    if (firstIssue !== -1) { showIssue(firstIssue); return; }
     const signal = lifetime.current?.signal;
     const platos = lines.map((_, i) => ({ nombre: names[i], plato_id: matches[i].selected?.id ?? null }));
     setBusy(true); setError('');
@@ -230,55 +297,68 @@ export function DailyMenu({ restaurant, profile, onSaved, onWithdrawn, onCancel 
   }
 
   const latestWithdrawn = latest?.revision != null && latest.publicado === false;
-  return <section className="narrow daily-menu">
-    <button type="button" className="back-link menu-back" disabled={busy} onClick={() => draft && !storageAvailable ? setDecision('leave') : onCancel()}>← Volver a los platos</button>
-    <h1>Menú del día</h1><p className="menu-context">{restaurant.nombre}{menu && <> · {serviceDate(menu.fecha)}</>}</p>
-    {loadError ? <div className="error" role="alert"><p>{loadError}</p><button type="button" className="text-button" onClick={() => setLoadAttempt(n => n + 1)}>Volver a intentar</button></div>
-      : !menu ? <p role="status">Cargando menú…</p> : <form onSubmit={confirm}>
-        {draft && <div className="menu-hint">
-          <p role="status">{!storageAvailable ? 'No se ha podido guardar este borrador en el dispositivo.' : restored
-            ? 'Borrador recuperado en este dispositivo.' : 'Borrador guardado en este dispositivo.'}</p>
-          <button className="text-button" type="button" disabled={busy} onClick={() => setDecision('discard')}>Descartar borrador</button>
-        </div>}
-        {otherDrafts.length > 0 && <div className="menu-conflict"><p>Hay otras correcciones guardadas en este dispositivo.</p>
-          {otherDrafts.map(other => <button type="button" key={other.key} disabled={busy} onClick={() => {
-            const stored = readMenuDrafts(menuDraftScope(profile.id, restaurant.id, menu.fecha));
-            const selected = stored.drafts.find(item => item.key === other.key);
-            if (selected) {
-              writer.current = crypto.randomUUID();
-              presentSnapshot(menu, [selected, ...stored.drafts.filter(item => item.key !== selected.key)], stored.available);
-            } else loadSnapshot(menu);
-          }}>Abrir borrador de {new Date(other.updatedAt).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' })}</button>)}</div>}
-        {decision === 'leave' && <div className="menu-conflict"><p>Si sales ahora, podrías perder las correcciones.</p>
-          <button type="button" onClick={onCancel}>Salir de todos modos</button>
-          <button type="button" onClick={() => setDecision(null)}>Seguir editando</button></div>}
-        {decision === 'discard' && <div className="menu-conflict"><p>¿Descartar las correcciones de este borrador?</p>
-          <button type="button" disabled={busy} onClick={() => usePublished(latest ?? menu)}>Sí, descartar borrador</button>
-          <button type="button" onClick={() => setDecision(null)}>Conservar borrador</button></div>}
-        <fieldset disabled={busy} className="menu-dishes"><legend>Platos del menú</legend>
-          <p className="menu-instructions">Escribe los platos de hoy o búscalos en el catálogo. Revisa la lista antes de confirmar.</p>
+  return <section className="daily-menu">
+    <button type="button" className="back-link menu-back" disabled={busy} onClick={() => draft && !storageAvailable ? setDecision('leave') : onCancel()}><Icon name="back"/>Volver a los platos</button>
+    <div className="menu-heading">
+      <PageHeading>Menú de hoy</PageHeading>
+      {menu && <time dateTime={menu.fecha}>{serviceDate(menu.fecha)}</time>}
+    </div>
+    <p className="menu-context">{restaurant.nombre}</p>
+    {draft && !storageAvailable && <p role="alert" className="error">No se ha podido guardar este borrador en el dispositivo.</p>}
+    {draft && storageAvailable && restored && <p role="status" className="notice">Borrador recuperado en este dispositivo.</p>}
+    {loadError ? <div className="error" role="alert"><p>{loadError}</p><button type="button" className="text-button" onClick={() => setLoadAttempt(n => n + 1)}>Reintentar</button></div>
+      : !menu ? <p role="status" className="loading">Cargando menú…</p> : <form onSubmit={confirm} noValidate>
+        <fieldset disabled={busy} className="menu-dishes"><legend className="sr-only">Platos del menú</legend>
+          <p className="menu-instructions">Escribe un plato o busca su ficha. Pulsa Intro para pasar al siguiente.</p>
           {lines.length > 0 && <ol className="menu-lines">{lines.map((line, i) => <MenuRow key={line.key} line={line} position={i + 1} match={matches[i]} catalog={catalog}
+            issue={issueKey === line.key ? issues[i] : undefined}
             onEdit={name => updateLine(line.key, { name, choice: undefined })} onChoose={(choice, name) => updateLine(line.key, { choice, ...(name !== undefined ? { name } : {}) })}
-            onRemove={() => editLines(lines.filter(row => row.key !== line.key))}/>)}</ol>}
-          <button type="button" className="text-button" disabled={lines.length >= 100} onClick={addLine}>+ Añadir plato</button>
+            onAdvance={() => advance(i)} onRemove={() => remove(i)}/>)}</ol>}
+          <button type="button" className="secondary menu-add" ref={add} disabled={lines.length >= 100} onClick={addLine}><Icon name="plus"/>Añadir al menú</button>
+          {lines.length >= 100 && <p className="hint">Has alcanzado el límite de 100 platos por menú.</p>}
         </fieldset>
-        {error && <p className="error" role="alert">{error}</p>}
-        {stale && <div className="menu-conflict">
-          {latest ? <><strong>{latestWithdrawn ? 'Menú retirado' : 'Menú guardado'} · {serviceDate(latest.fecha)}</strong>
-            <p>{latestWithdrawn ? 'Las correcciones del editor solo se publicarán si vuelves a confirmarlas.'
-              : latest.platos.map(line => line.nombre).join(' · ') || 'No hay platos visibles en la lista.'}</p>
-            <button type="button" className="text-button" onClick={() => usePublished(latest)}>Cargar la lista guardada</button>
-            {latest.fecha === menu.fecha && <button type="button" className="text-button" onClick={() => { editLines(lines, latest, latest.revision); setMenu(latest); setLatest(null); setStale(false); }}>Seguir con mis cambios</button>}
-          </> : <button type="button" disabled={busy} className="text-button" onClick={() => void getLatest()}>Comparar con el menú actual</button>}
-        </div>}
-        <button type="submit" className="primary wide" disabled={busy || stale || !!decision || !lines.some(line => cleanName(line.name))}>{busy && !stale && decision !== 'withdraw' ? 'Confirmando…' : 'Confirmar menú de hoy'}</button>
-        {menu.revision && (menu.publicado ?? menu.platos.length > 0) && <div className="menu-conflict">
-          {decision !== 'withdraw' ? <button type="button" className="text-button" disabled={busy || stale}
-            onClick={() => setDecision('withdraw')}>Retirar menú de hoy</button> : <>
-            <p>¿Retirar el menú de {restaurant.nombre} del {serviceDate(menu.fecha)}? Las fichas y sus opiniones se conservan.{draft && ' Tus correcciones quedarán en el borrador.'}</p>
-            <button type="button" disabled={busy} onClick={() => void withdraw()}>{busy ? 'Retirando…' : 'Sí, retirar este menú'}</button>
-            <button type="button" disabled={busy} onClick={() => setDecision(null)}>Cancelar retirada</button>
-          </>}</div>}
+        <div className="menu-publish">
+          <h2>{total === 1 ? '1 plato' : `${total} platos`}</h2>
+          {additions > 0 && <p>{additions === 1 ? 'Se creará 1 ficha nueva.' : `Se crearán ${additions} fichas nuevas.`}</p>}
+          {firstIssue !== -1 && total > 0 && <button type="button" disabled={busy} className="text-button" onClick={() => showIssue(firstIssue)}>Revisar plato {firstIssue + 1}<Icon name="arrow" size={16}/></button>}
+          {draft && <div className="menu-hint">
+            {storageAvailable && !restored && <p role="status">Borrador guardado en este dispositivo.</p>}
+            <button className="text-button" type="button" disabled={busy} onClick={() => setDecision('discard')}>Descartar borrador</button>
+          </div>}
+          {otherDrafts.length > 0 && <div className="menu-conflict"><p>Hay otras correcciones guardadas en este dispositivo.</p>
+            {otherDrafts.map(other => <button type="button" className="secondary" key={other.key} disabled={busy} onClick={() => {
+              const stored = readMenuDrafts(menuDraftScope(profile.id, restaurant.id, menu.fecha));
+              const selected = stored.drafts.find(item => item.key === other.key);
+              if (selected) {
+                writer.current = crypto.randomUUID();
+                presentSnapshot(menu, [selected, ...stored.drafts.filter(item => item.key !== selected.key)], stored.available);
+              } else loadSnapshot(menu);
+            }}>Abrir borrador de {new Date(other.updatedAt).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' })}</button>)}</div>}
+          {decision === 'leave' && <div className="menu-conflict"><p ref={confirmText} tabIndex={-1}>Si sales ahora, podrías perder las correcciones.</p>
+            <button type="button" className="secondary" onClick={onCancel}>Salir de todos modos</button>
+            <button type="button" className="secondary" onClick={() => setDecision(null)}>Seguir editando</button></div>}
+          {decision === 'discard' && <div className="menu-conflict"><p ref={confirmText} tabIndex={-1}>¿Descartar las correcciones de este borrador?</p>
+            <button type="button" className="secondary" disabled={busy} onClick={() => usePublished(latest ?? menu)}>Sí, descartar borrador</button>
+            <button type="button" className="secondary" onClick={() => setDecision(null)}>Conservar borrador</button></div>}
+          {error && <p className="error" role="alert">{error}</p>}
+          {stale && <div className="menu-conflict">
+            {latest ? <><strong>{latestWithdrawn ? 'Menú retirado' : 'Menú publicado'} · {serviceDate(latest.fecha)}</strong>
+              <p>{latestWithdrawn ? 'Tus cambios siguen en el borrador. Puedes revisarlos y volver a publicar el menú.'
+                : latest.platos.map(line => line.nombre).join(' · ') || 'No hay platos visibles en la lista.'}</p>
+              <button type="button" className="text-button" onClick={() => usePublished(latest)}>{latestWithdrawn ? 'Cargar la lista vacía' : 'Usar la lista publicada'}</button>
+              <p>{latest.fecha === menu.fecha ? 'Puedes cargar esa lista o continuar con tu borrador y revisar los cambios antes de publicarlos.' : 'Ha cambiado el día. Carga la lista de la nueva fecha.'}</p>
+              {latest.fecha === menu.fecha && <button type="button" className="text-button" onClick={() => { editLines(lines, latest, latest.revision); setMenu(latest); setLatest(null); setStale(false); }}>Continuar con mi borrador</button>}
+            </> : <button type="button" className="text-button" disabled={busy} onClick={() => void getLatest()}>Comparar con el menú actual</button>}
+          </div>}
+          <button type="submit" ref={publish} className="primary wide" disabled={busy || stale || !!decision || !total}>{busy && !stale && decision !== 'withdraw' ? 'Publicando…' : 'Publicar menú de hoy'}</button>
+          {menu.revision && (menu.publicado ?? menu.platos.length > 0) && <div className={decision === 'withdraw' ? 'menu-conflict' : 'menu-withdraw'}>
+            {decision !== 'withdraw' ? <button type="button" className="text-button" disabled={busy || stale}
+              onClick={() => setDecision('withdraw')}>Retirar menú de hoy</button> : <>
+              <p ref={confirmText} tabIndex={-1}>¿Retirar el menú de {restaurant.nombre} del {serviceDate(menu.fecha)}? Se conservarán los platos y sus valoraciones.{draft && ' Tus correcciones quedarán en el borrador.'}</p>
+              <button type="button" className="secondary" disabled={busy} onClick={() => void withdraw()}>{busy ? 'Retirando…' : 'Sí, retirar este menú'}</button>
+              <button type="button" className="secondary" disabled={busy} onClick={() => setDecision(null)}>Cancelar retirada</button>
+            </>}</div>}
+        </div>
       </form>}
   </section>;
 }

@@ -51,3 +51,29 @@ test('People: renaming and confirmed deletion refresh the list, cancelling delet
   assert.equal(deletes, 1);
   assert.equal(row('Alexandre').queryByText('Eliminar persona'), null);
 });
+
+test('Los filtros de Personas y las confirmaciones de acceso respetan el foco y no envían nada al cancelar', async () => {
+  const member: Member = { id: 'admin', nombre_visible: 'Alexandre', administrador: true, pin_antiguo: false };
+  globalThis.fetch = async (url, init) => {
+    assert.equal(url, '/api/personas');
+    assert.equal(init?.method, undefined);
+    return Response.json({ personas: [{ ...member, activo: 1, opiniones: 0 },
+      { id: 'other', nombre_visible: 'Ana', activo: 0, opiniones: 2 }] });
+  };
+  const view = render(<People member={member} onSelfReset={() => assert.fail()}/>);
+  await view.findByText('Ana');
+  fireEvent.change(view.getByLabelText('Estado'), { target: { value: '0' } });
+  assert.equal(view.queryByText('Alexandre'), null);
+  fireEvent.click(view.getByText('Gestionar', { exact: false, selector: 'summary' }));
+  fireEvent.click(view.getByRole('button', { name: 'Restaurar con un nuevo PIN' }));
+  assert.equal(document.activeElement?.textContent, 'Restaurar con un nuevo PIN · Ana');
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+  assert.equal(document.activeElement?.tagName, 'SUMMARY');
+  fireEvent.click(view.getByRole('button', { name: 'Limpiar filtros' }));
+  assert.equal(document.activeElement, view.getByLabelText('Buscar persona'));
+  assert.ok(view.getByText('Alexandre'));
+  fireEvent.click(view.getByRole('button', { name: 'Añadir persona' }));
+  assert.equal(document.activeElement, view.getByLabelText('Nombre de la nueva persona'));
+  fireEvent.click(view.getByRole('button', { name: 'Cancelar' }));
+  assert.equal(document.activeElement, view.getByRole('button', { name: 'Añadir persona' }));
+});

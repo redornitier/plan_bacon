@@ -80,6 +80,12 @@ export async function writeMenu(db: D1Database, restaurant: string, profile: str
   // editors, including those opened before the first publication of the day.
   if (action === 'publish') {
     const rows = JSON.stringify(entries.map(entry => ({ ...entry, nuevo: crypto.randomUUID() })));
+    if (previous === null) {
+      statements.push(db.prepare(`INSERT INTO pringue(perfil_id,tipo,origen,detalle,base,puntos)
+        SELECT ?,'menu',?,nombre || ' · ' || ?,2,2 FROM restaurantes WHERE id=?
+        ON CONFLICT(tipo,origen) DO NOTHING`)
+        .bind(profile, restaurant+'/'+fecha, fecha, restaurant));
+    }
     statements.push(
       db.prepare(`${inputRows} INSERT INTO platos(id,restaurante_id,nombre,nombre_normalizado,creado_por)
         SELECT nuevo,?,nombre,normalizado,? FROM lineas l WHERE elegido IS NULL
@@ -104,9 +110,9 @@ export async function writeMenu(db: D1Database, restaurant: string, profile: str
       // An identical retry after a lost success response must succeed without
       // rolling an intervening, different confirmation back.
       const current = await db.prepare(header).bind(restaurant, fecha).first<string>('revision');
-      if (current !== revision) throw changed('El menú se ha actualizado. Carga la versión actual antes de confirmar.');
+      if (current !== revision) throw changed('El menú se ha actualizado. Carga la versión actual antes de continuar.');
     } else if (reason.includes('catalogo_archivado')) {
-      throw changed('El plato o el restaurante se ha archivado. Revisa el catálogo antes de confirmar.');
+      throw changed('El plato o el restaurante se ha archivado. Revisa el catálogo antes de continuar.');
     } else if (reason.includes('menu_nombre_ocupado') || reason.includes('FOREIGN KEY constraint failed')) {
       throw changed('Alguna ficha ha cambiado o pertenece a otro restaurante. Vuelve a revisar el catálogo.');
     } else {

@@ -252,3 +252,83 @@ test('El catálogo, el menú, el historial y las fotos reflejan los cambios admi
   assert.equal((await api(photoUrl, undefined, '')).status, 404);
   assert.deepEqual((await readMenu()).platos, []);
 });
+
+test('Solo el admin de la mesa puede borrar la visita confirmada y su hilo, incluso con Pringue apagado', async () => {
+  const local = await newRestaurant('La mesa de prueba');
+  const dish = 'visitas';
+  await addDish(dish, local, 'Croquetas');
+  const publish = async (value: number) => {
+    const row = await db.prepare(`INSERT INTO opiniones(plato_id,perfil_id,foto_clave,valoracion,comentario,solicitud_id)
+      VALUES(?,'manoel',?,?,'Muy buenas',?) RETURNING id,actualizada_en,foto_clave`)
+      .bind(dish, crypto.randomUUID(), value, crypto.randomUUID()).first<{id:number; actualizada_en:string; foto_clave:string}>();
+    return row!;
+  };
+  const first = await publish(60);
+  const last = await publish(90);
+  const photos = await mf.getR2Bucket('PHOTOS');
+  for (const review of [first, last]) {
+    await photos.put(review.foto_clave + '/thumb.jpg', new Uint8Array([255,216,255,217]));
+  }
+  const thread = '/api/platos/visitas/opiniones/' + last.id;
+  assert.equal((await api(thread + '/respuestas', { perfil_id:'alexandre', texto:'¿Caseras?', solicitud_id:crypto.randomUUID() })).status,200);
+  assert.equal((await api(thread + '/voto', { perfil_id:'alexandre', voto:1 }, 'alexandre', 'PUT')).status,200);
+  const related = async (id: number) => {
+    const counts = await db.batch<{n:number}>([
+      ...['respuestas_opinion','votos_opinion','notificaciones'].map(table =>
+        db.prepare(`SELECT count(*) n FROM ${table} WHERE opinion_id=?`).bind(id)),
+      db.prepare("SELECT count(*) n FROM pringue WHERE tipo='valoracion' AND origen=?").bind(String(id)),
+    ]);
+    return counts.map(result => result.results[0].n);
+  };
+  const url = '/api/admin/opiniones/' + last.id + '/eliminar';
+  const expected = { plato_id:dish, autor_id:'manoel', actualizada_en:last.actualizada_en };
+  assert.equal((await api(url, expected, '')).status,401);
+  assert.equal((await api(url, expected, 'manoel')).status,403);
+  assert.equal((await api(url, {})).status,400);
+  for (const change of [{ plato_id:'otro' }, { autor_id:'alexandre' }, { actualizada_en:'anterior' }]) {
+    assert.equal((await api(url, { ...expected, ...change })).status,409);
+  }
+  assert.deepEqual(await related(last.id),[1,1,1,1]);
+  const detail = async () => (await api('/api/platos/visitas')).json() as Promise<import('../shared/domain').Detail>;
+  const photo = (key: string) => api('/media/' + key + '/thumb.jpg', undefined, '');
+  assert.equal((await detail()).plato.media,75);
+  assert.equal((await photo(last.foto_clave)).status,200);
+  assert.equal((await api(url, expected)).status,200);
+  assert.equal((await api(url, expected)).status,409);
+  assert.deepEqual(await related(last.id),[0,0,0,0]);
+  assert.deepEqual(await related(first.id),[0,0,0,1]);
+  assert.equal((await api(thread + '/respuestas')).status,404);
+  assert.equal((await photo(last.foto_clave)).status,404);
+  assert.equal((await photo(first.foto_clave)).status,200);
+  const after = await detail();
+  assert.deepEqual(after.opiniones.map(o => o.id),[first.id]);
+  assert.equal(after.plato.media,60);
+  const home = await (await api('/api/catalogo')).json() as {platos: import('../shared/domain').Dish[]; ultimas_opiniones: {id:number}[]};
+  const item = home.platos.find(p => p.id===dish)!;
+  assert.equal(item.total,1);
+  assert.equal(item.foto_clave,first.foto_clave);
+  assert.equal(item.ultima_opinion_id,first.id);
+  assert.ok(!home.ultimas_opiniones.some(o => o.id===last.id));
+  assert.equal((await api('/api/admin/platos/visitas/archivar', {})).status,200);
+  assert.equal((await api('/api/admin/opiniones/' + first.id + '/eliminar', { ...expected, actualizada_en:first.actualizada_en })).status,200);
+  const empty = await detail();
+  assert.equal(empty.plato.archivado,1);
+  assert.equal(empty.plato.total,0);
+  assert.equal(empty.plato.media,null);
+  assert.equal(empty.plato.foto_clave,null);
+  assert.deepEqual(empty.opiniones,[]);
+});
+
+test('El borrado no alcanza otra mesa aunque coincidan todos los datos de la valoración', async () => {
+  await db.exec(`INSERT INTO grupos VALUES('vecinos','Vecinos'); INSERT INTO restaurantes(id,grupo_id,nombre) VALUES('bar','vecinos','Bar');
+    INSERT INTO perfiles(id,grupo_id,nombre_visible) VALUES('vecina','vecinos','Vecina');
+    INSERT INTO platos(id,restaurante_id,nombre,nombre_normalizado,creado_por) VALUES('pan','bar','Pan','pan','vecina');`.replaceAll('\n',' '));
+  const other = await db.prepare(`INSERT INTO opiniones(plato_id,perfil_id,foto_clave,valoracion,comentario,solicitud_id)
+    VALUES('pan','vecina','foto',90,'Crujiente','otra-mesa') RETURNING id,actualizada_en`).first<{id:number; actualizada_en:string}>();
+  const response = await api('/api/admin/opiniones/' + other!.id + '/eliminar', {
+    plato_id:'pan', autor_id:'vecina', actualizada_en:other!.actualizada_en,
+  });
+  assert.equal(response.status,409);
+  assert.ok(await db.prepare("SELECT 1 FROM opiniones WHERE plato_id='pan'").first());
+  assert.ok(await db.prepare("SELECT 1 FROM pringue WHERE perfil_id='vecina' AND tipo='valoracion'").first());
+});

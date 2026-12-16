@@ -1,32 +1,42 @@
-import { useEffect, useState } from 'react';
+import { PageHeading } from './PageHeading';
+import { AdminHeading, AdminResults } from './AdminCatalog';
+import { usePringueActivo } from './PringueActivo';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import type { Member, Profile } from '../shared/domain';
+import type { Member, Profile, PublicProfile } from '../shared/domain';
 import { MAX_PHOTO_BYTES, normalizeName, PHOTO_TYPES } from '../shared/domain';
 import { api } from './api';
 import { Avatar } from './Avatar';
+import { Icon } from './Icon';
+import { PringueAvatar } from './PringueAvatar';
 import { ReceivedLikes } from './SocialProfile';
+import { useLoad } from './useLoad';
 
 const errorText = (error: unknown) => error instanceof Error ? error.message : 'No se pudo completar la operación.';
 function post(body: unknown): RequestInit {
   return { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
 }
 
-function PinField({ id, label, value, onChange, length = 3, current = false }: {
+function PinField({ id, label, value, onChange, length = 3, current = false, invalid = false }: {
   id: string; label: string; value: string; onChange: (value: string) => void; length?: 3 | 6; current?: boolean;
+  invalid?: boolean;
 }) {
-  return <><label htmlFor={id}>{label}</label>
+  return <div className="pin-field"><label htmlFor={id}>{label}</label>
     <input id={id} type="password" inputMode="numeric" autoComplete={current ? 'current-password' : 'new-password'}
-      pattern={`[0-9]{${length}}`} maxLength={length} value={value} onChange={e => onChange(e.target.value)} required/></>;
+      aria-invalid={invalid || undefined} aria-describedby={invalid ? 'pin-mismatch' : undefined}
+      pattern={`[0-9]{${length}}`} maxLength={length} value={value} onChange={e => onChange(e.target.value)} required/>
+  </div>;
 }
 
 function NewPinFields({ pin, confirm, setPin, setConfirm }: {
   pin: string; confirm: string; setPin: (value: string) => void; setConfirm: (value: string) => void;
 }) {
-  return <>
+  const mismatch = confirm.length === 3 && pin !== confirm;
+  return <div className="new-pin-fields">
     <PinField id="new-pin" label="Nuevo PIN de 3 cifras" value={pin} onChange={setPin}/>
-    <PinField id="confirm-pin" label="Repite el nuevo PIN" value={confirm} onChange={setConfirm}/>
-    {confirm.length === 3 && pin !== confirm && <p role="alert" className="field-error">Los dos PIN deben coincidir.</p>}
-  </>;
+    <PinField id="confirm-pin" label="Repite el nuevo PIN" value={confirm} onChange={setConfirm} invalid={mismatch}/>
+    {mismatch && <p id="pin-mismatch" role="alert" className="field-error">Los dos PIN deben coincidir.</p>}
+  </div>;
 }
 
 export function Login({ profiles, onSuccess, onCancel }: { profiles: Profile[]; onSuccess: () => void; onCancel: () => void }) {
@@ -34,34 +44,47 @@ export function Login({ profiles, onSuccess, onCancel }: { profiles: Profile[]; 
   const [legacy, setLegacy] = useState(false);
   const [chosen, setChosen] = useState(''), [confirm, setConfirm] = useState('');
   const [remember, setRemember] = useState(true), [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const form = useRef<HTMLFormElement>(null);
+  const selected = profiles.find(p => p.id === id);
+  function focusPin() {
+    form.current?.querySelector<HTMLInputElement>('#login-pin')?.focus();
+  }
   async function enter(e: FormEvent) {
     e.preventDefault();
     if (busy || (legacy && chosen !== confirm)) return;
     setBusy(true); setError('');
     try { await api('/api/sesion', post({ perfil_id: id, pin, recordar: remember, pin_nuevo: legacy ? chosen : undefined })); onSuccess(); }
-    catch (e) { setError(errorText(e)); setPin(''); }
+    catch (e) { setError(errorText(e)); setPin(''); focusPin(); }
     finally { setBusy(false); }
   }
-  return <section className="narrow account-page">
-    <button className="text-button back-link" onClick={onCancel}>← Volver</button>
-    <h1>Entrar a la mesa</h1><p className="intro">Usa tu perfil para añadir platos y firmar tus opiniones.</p>
-    <form onSubmit={enter}>
-      <label htmlFor="login-profile">Tu nombre</label>
-      <select id="login-profile" value={id} onChange={e => setId(e.target.value)} required><option value="" disabled>Elige tu perfil</option>{profiles.map(p => <option value={p.id} key={p.id}>{p.nombre_visible}</option>)}</select>
+  return <section className="narrow login-page">
+    <button className="text-button back-link" aria-label="← Volver" onClick={onCancel}><Icon name="back"/>Volver</button>
+    <PageHeading>Entrar</PageHeading>
+    {!profiles.length ? <p role="status">No hay perfiles disponibles. Pide a quien gestiona el grupo que te dé acceso.</p> :
+    <form onSubmit={enter} ref={form}>
+      <div>
+        <label htmlFor="login-profile">Tu nombre</label>
+        <div className="login-identity">
+          {selected ? <Avatar person={selected}/> : <Icon name="user"/>}
+          <select id="login-profile" value={id} autoComplete="username" disabled={busy} onChange={e => {
+            setId(e.target.value); setPin(''); setChosen(''); setConfirm(''); setError('');
+          }} required><option value="" disabled>Elige tu perfil</option>{profiles.map(p => <option value={p.id} key={p.id}>{p.nombre_visible}</option>)}</select>
+        </div>
+      </div>
       <PinField id="login-pin" label={legacy ? 'PIN anterior de 6 cifras' : 'PIN de 3 cifras'} length={legacy ? 6 : 3} current value={pin} onChange={setPin}/>
       {legacy && <NewPinFields pin={chosen} confirm={confirm} setPin={setChosen} setConfirm={setConfirm}/>}
       <button className="text-button pin-mode" type="button" disabled={busy} onClick={() => {
-        setLegacy(!legacy); setPin(''); setChosen(''); setConfirm(''); setError('');
+        setLegacy(!legacy); setPin(''); setChosen(''); setConfirm(''); setError(''); focusPin();
       }}>{legacy ? 'Ya tengo un PIN de 3 cifras' : 'Tengo un PIN de 6 cifras'}</button>
       <label className="remember-login"><input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)}/>Recordarme en este dispositivo durante 90 días</label>
       {error && <p role="alert" className="field-error">{error}</p>}
       <button className="primary wide" disabled={busy || !id || pin.length !== (legacy ? 6 : 3) || (legacy && (chosen.length !== 3 || chosen !== confirm))}>{busy ? 'Entrando…' : legacy ? 'Guardar PIN y entrar' : 'Entrar'}</button>
       <p className="hint">Si necesitas un PIN, pídeselo a quien gestiona el grupo.</p>
-    </form>
+    </form>}
   </section>;
 }
 
-function ProfilePhoto({ member, onSaved }: { member: Member; onSaved: (url: string | null) => void }) {
+function ProfilePhoto({ member, nivel, onSaved }: { member: Member; nivel?: number; onSaved: (url: string | null) => void }) {
   const [selection, setSelection] = useState<{ file: File; url: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -99,11 +122,17 @@ function ProfilePhoto({ member, onSaved }: { member: Member; onSaved: (url: stri
   }
 
   return <section className="profile-photo" aria-labelledby="profile-photo-title">
-    <h2 id="profile-photo-title">Foto de perfil</h2>
-    <p className="hint" id="profile-photo-hint">Tu foto es opcional. Se verá en tu perfil público y junto a tus opiniones. JPG, PNG o WebP, hasta 10 MB.</p>
+    <div className="profile-identity">
+      <PringueAvatar nivel={nivel}>
+        <Avatar person={selection ? { ...member, avatar_url: selection.url } : member}/>
+      </PringueAvatar>
+      <div>
+        <h2 id="profile-photo-title">{member.nombre_visible}</h2>
+        <a className="text-button" href={'#/perfiles/' + encodeURIComponent(member.id)}>Ver mi perfil público <Icon name="arrow" size={17}/></a>
+      </div>
+    </div>
     <div className="profile-photo-controls">
-      <Avatar person={selection ? { ...member, avatar_url: selection.url } : member}/>
-      <label className="secondary file-button">{member.avatar_url || selection ? 'Cambiar foto' : 'Subir foto'}
+      <label className="secondary file-button"><Icon name="camera"/>{member.avatar_url || selection ? 'Cambiar foto' : 'Subir foto'}
         <input type="file" accept={PHOTO_TYPES.join(',')} disabled={busy} aria-describedby="profile-photo-hint" onChange={e => {
           const file = e.currentTarget.files?.[0];
           e.currentTarget.value = '';
@@ -115,16 +144,21 @@ function ProfilePhoto({ member, onSaved }: { member: Member; onSaved: (url: stri
           <button className="text-button" type="button" disabled={busy} onClick={() => { setSelection(null); setError(''); }}>Cancelar</button></>
         : member.avatar_url && <button className="text-button" type="button" onClick={savePhoto} disabled={busy}>{busy ? 'Quitando…' : 'Quitar foto'}</button>}
     </div>
+    <p className="hint" id="profile-photo-hint">Tu foto es opcional y pública. Aparecerá también en tus valoraciones. JPG, PNG o WebP, hasta 10 MB.</p>
     {error && <p className="field-error" role="alert">{error}</p>}
     {notice && <p className="notice" role="status">{notice}</p>}
   </section>;
 }
 
-export function MyProfile({ member, saved, onSaved, onPhotoSaved }: {
+export function MyProfile({ member, saved, onSaved, onPhotoSaved, openLikes = false }: {
+  openLikes?: boolean;
   member: Member; saved: boolean; onSaved: () => void; onPhotoSaved: (url: string | null) => void;
 }) {
   const [current, setCurrent] = useState(''), [chosen, setChosen] = useState(''), [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const { data: publico } = useLoad<PublicProfile>('/api/perfiles/'+encodeURIComponent(member.id));
+  const pringueActivo = usePringueActivo();
+  const nivel = pringueActivo ? publico?.nivel_pringue : undefined;
   const length = member.pin_antiguo ? 6 : 3;
   async function change(e: FormEvent) {
     e.preventDefault();
@@ -135,21 +169,35 @@ export function MyProfile({ member, saved, onSaved, onPhotoSaved }: {
       onSaved();
     } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
   }
-  return <section className="narrow account-page">
-    <a className="back-link" href="#/">← Volver a los platos</a>
-    <h1>Mi perfil</h1><p className="intro">{member.nombre_visible}</p>
-    {member.administrador && <a href="#/administracion" className="secondary">Administrar la mesa</a>}
-    <ProfilePhoto member={member} onSaved={onPhotoSaved}/>
-    <ReceivedLikes key={member.id} ownerId={member.id}/>
-    {saved && !current && <p className="notice" role="status">Tu PIN está guardado. Ya puedes entrar con él.</p>}
-    <h2>Cambiar mi PIN</h2>
-    <form onSubmit={change}>
-      <PinField id="current-pin" label={member.pin_antiguo ? 'PIN anterior de 6 cifras' : 'PIN actual'} length={length} current value={current} onChange={setCurrent}/>
-      <NewPinFields pin={chosen} confirm={confirm} setPin={setChosen} setConfirm={setConfirm}/>
-      <p className="hint">Seguirás dentro en este dispositivo. En los demás tendrás que entrar con tu nuevo PIN.</p>
-      {error && <p role="alert" className="field-error">{error}</p>}
-      <button className="primary wide" disabled={busy || current.length !== length || chosen.length !== 3 || chosen !== confirm}>{busy ? 'Guardando…' : 'Guardar PIN'}</button>
-    </form>
+  return <section className="personal-page">
+    <a className="back-link" href={openLikes ? '#/notificaciones' : '#/'}><Icon name="back"/>{openLikes ? 'Volver a notificaciones' : 'Volver a los platos'}</a>
+    <PageHeading tabTitle={openLikes ? 'Me gusta recibidos' : 'Mi perfil'}>Mi perfil</PageHeading>
+    <div className="personal-layout">
+      <div>
+        <ProfilePhoto member={member} nivel={nivel?.numero} onSaved={onPhotoSaved}/>
+        <nav className="profile-links" aria-label="Accesos de mi perfil">
+          <a href="#/notificaciones"><Icon name="bell"/>Notificaciones<Icon name="arrow"/></a>
+          <a href="#/mi-perfil/titulos"><Icon name="trophy"/>Mis títulos y firma<Icon name="arrow"/></a>
+          {pringueActivo && <a href="#/pringue"><Icon name="star"/>{nivel ? `Mi pringue · Nivel ${nivel.numero} · ${nivel.titulo}` : 'Mi pringue y mi nivel'}<Icon name="arrow"/></a>}
+          {member.lab_nivel && <a href="#/bacon-lab"><Icon name="lab"/>Bacon Lab<Icon name="arrow"/></a>}
+          {(member.administrador || member.lab_nivel === 1) && <a href="#/administracion"><Icon name="settings"/>Administrar la mesa<Icon name="arrow"/></a>}
+        </nav>
+      </div>
+      <div>
+        <ReceivedLikes key={member.id} ownerId={member.id} initiallyOpen={openLikes}/>
+        <section className="change-pin">
+          <h2><Icon name="lock"/>Cambiar mi PIN</h2>
+          {saved && !current && <p className="notice" role="status">PIN actualizado. Usa el nuevo PIN la próxima vez que entres.</p>}
+          <form onSubmit={change}>
+            <PinField id="current-pin" label={member.pin_antiguo ? 'PIN anterior de 6 cifras' : 'PIN actual'} length={length} current value={current} onChange={setCurrent}/>
+            <NewPinFields pin={chosen} confirm={confirm} setPin={setChosen} setConfirm={setConfirm}/>
+            <p className="hint">Seguirás dentro en este dispositivo. En los demás tendrás que entrar con tu nuevo PIN.</p>
+            {error && <p role="alert" className="field-error">{error}</p>}
+            <button className="primary" disabled={busy || current.length !== length || chosen.length !== 3 || chosen !== confirm}>{busy ? 'Guardando…' : 'Guardar PIN'}</button>
+          </form>
+        </section>
+      </div>
+    </div>
   </section>;
 }
 
@@ -162,30 +210,35 @@ const actionNames: Record<PersonAction, string> = {
   restaurar: 'Restaurar con un nuevo PIN', eliminar: 'Eliminar persona',
 };
 
-function PersonConfirmation({ change, busy, onCancel, onSubmit }: {
-  change: PersonChange; busy: boolean; onCancel: () => void; onSubmit: (value?: string) => void;
+function PersonConfirmation({ change, busy, error, onCancel, onSubmit }: {
+  change: PersonChange; busy: boolean; error: string; onCancel: () => void; onSubmit: (value?: string) => void;
 }) {
   const { person, action } = change;
   const [name, setName] = useState(person.nombre_visible);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { if (action !== 'nombre') heading.current?.focus(); }, [action]);
   const descriptions = {
-    nombre: 'El nuevo nombre aparecerá también en sus opiniones anteriores.',
+    nombre: 'El nuevo nombre aparecerá también en sus valoraciones anteriores.',
     pin: 'Se cerrarán sus sesiones abiertas. Podrás entregarle su nuevo PIN en privado.',
-    archivar: 'Se cerrarán sus sesiones y perderá el acceso. Sus opiniones conservarán su firma.',
-    restaurar: 'Recuperará el acceso a su perfil y a sus opiniones con un PIN nuevo.',
-    eliminar: 'Se eliminarán su cuenta y su foto de perfil de forma definitiva. Sus platos y opiniones se conservarán con la firma «Persona eliminada».',
+    archivar: 'Se cerrarán sus sesiones y perderá el acceso. Sus valoraciones conservarán su firma.',
+    restaurar: 'Recuperará el acceso a su perfil y a sus valoraciones con un PIN nuevo.',
+    eliminar: 'Se eliminarán su cuenta, su foto de perfil y sus votos. Sus platos, valoraciones y respuestas se conservarán con la firma «Persona eliminada».',
   };
-  return <form className="account-confirm" onSubmit={event => { event.preventDefault(); onSubmit(name); }}>
-    <h3>{actionNames[action]}</h3>
+  return <form className="admin-confirm" data-action={action}
+    onKeyDown={e => { if (!busy && e.key === 'Escape') onCancel(); }}
+    onSubmit={event => { event.preventDefault(); onSubmit(name); }}>
+    <h2 ref={heading} tabIndex={-1}>{actionNames[action]} · {change.person.nombre_visible}</h2>
     <p>{descriptions[action]}</p>
     {action === 'nombre' && <>
       <label htmlFor="person-rename">Nombre visible</label>
-      <input id="person-rename" autoFocus required maxLength={80} value={name} onChange={event => setName(event.target.value)}/>
+      <input id="person-rename" disabled={busy} autoFocus required maxLength={80} value={name} onChange={event => setName(event.target.value)}/>
     </>}
-    <div className="person-buttons">
-      <button type="submit" className={action === 'eliminar' ? 'primary' : 'secondary'} disabled={busy || (action === 'nombre' && !name.trim())}>
-        {action === 'nombre' ? 'Guardar nombre' : action === 'eliminar' ? 'Eliminar definitivamente' : actionNames[action]}
+    {error && <p role="alert" className="field-error">{error}</p>}
+    <div className="admin-action-buttons">
+      <button type="submit" className="primary" disabled={busy || (action === 'nombre' && !name.trim())}>
+        {busy ? 'Guardando…' : action === 'nombre' ? 'Guardar nombre' : action === 'eliminar' ? 'Eliminar definitivamente' : actionNames[action]}
       </button>
-      <button type="button" className="text-button" disabled={busy} onClick={onCancel}>Cancelar</button>
+      <button type="button" className="secondary" disabled={busy} onClick={onCancel}>Cancelar</button>
     </div>
   </form>;
 }
@@ -204,6 +257,22 @@ export function People({ member, onSelfReset, onChanged }: {
   const [loadError, setLoadError] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [filter, setFilter] = useState('');
+  const search = useRef<HTMLInputElement>(null);
+  const create = useRef<HTMLButtonElement>(null);
+  const noticeRef = useRef<HTMLParagraphElement>(null);
+  const pinRef = useRef<HTMLHeadingElement>(null);
+  const restoreFocus = useRef('');
+
+  useEffect(() => {
+    if (issued) pinRef.current?.focus();
+    else if (notice) noticeRef.current?.focus();
+    else if (!pending && restoreFocus.current) {
+      document.getElementById(restoreFocus.current)?.focus();
+      restoreFocus.current = '';
+    }
+  }, [notice, issued, pending]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -238,7 +307,7 @@ export function People({ member, onSelfReset, onChanged }: {
         onChanged?.();
         setRevision(value => value + 1);
       }
-      if (!target) setName('');
+      if (!target) { setName(''); setCreating(false); }
       setPending(null);
     } catch (reason) { setError(errorText(reason)); }
     finally { setBusy(false); }
@@ -246,47 +315,75 @@ export function People({ member, onSelfReset, onChanged }: {
 
   function finishPin() {
     if (issued?.self) onSelfReset();
-    else { onChanged?.(); setRevision(value => value + 1); }
+    else { restoreFocus.current = 'people-query'; onChanged?.(); setRevision(value => value + 1); }
     setIssued(null);
   }
 
-  const visible = people.filter(person => normalizeName(person.nombre_visible).includes(normalizeName(query)));
-  return <section className="narrow account-page admin-people">
-    <a className="back-link" href="#/administracion">← Administración</a>
-    <h1>Personas</h1>
-    {notice && <p role="status" className="notice">{notice}</p>}
+  const needle = normalizeName(query);
+  const visible = people.filter(person => (filter === '' || person.activo === Number(filter)) &&
+    normalizeName(person.nombre_visible).includes(needle));
+
+  return <section className="admin-people">
+    <AdminHeading section="personas">
+      {!issued && <button className="primary" type="button" ref={create} disabled={busy} aria-label="Añadir persona" aria-expanded={creating} onClick={() => {
+        setPending(null); setError(''); setNotice(''); setCreating(!creating);
+      }}><Icon name="plus"/><span>Añadir<span className="admin-kind"> persona</span></span></button>}
+    </AdminHeading>
+    {notice && <p role="status" className="notice" ref={noticeRef} tabIndex={-1}>{notice}</p>}
     {issued ? <div className="account-confirm" role="status">
-      <h2>PIN de {issued.name}</h2><strong className="issued-pin">{issued.pin}</strong>
+      <h2 tabIndex={-1} ref={pinRef}>PIN de {issued.name}</h2><strong className="issued-pin">{issued.pin}</strong>
       <p>Guárdalo y entrégalo en privado. Solo se muestra esta vez.</p>
       <button className="secondary" onClick={finishPin}>Ya lo he guardado</button>
     </div> : <>
-      <form onSubmit={event => { event.preventDefault(); void save(null); }}>
+      {creating && <form className="admin-confirm" onSubmit={event => { event.preventDefault(); void save(null); }}>
         <label htmlFor="new-person">Nombre de la nueva persona</label>
-        <input id="new-person" required maxLength={80} value={name} onChange={event => setName(event.target.value)}/>
-        <button className="primary" disabled={busy || !name.trim()}>Añadir persona</button>
-      </form>
-      {error && <p role="alert" className="field-error">{error}</p>}
-      <label htmlFor="people-query">Buscar persona</label>
-      <input id="people-query" type="search" value={query} onChange={event => { setQuery(event.target.value); setPending(null); }}/>
-      {loading && <p role="status">Cargando personas…</p>}
+        <input id="new-person" autoFocus required maxLength={80} disabled={busy} value={name} onChange={event => setName(event.target.value)}/>
+        {error && <p role="alert" className="field-error">{error}</p>}
+        <div className="admin-action-buttons">
+          <button className="primary" disabled={busy || !name.trim()}>{busy ? 'Guardando…' : 'Crear perfil y generar PIN'}</button>
+          <button type="button" className="secondary" disabled={busy} onClick={() => {
+            setCreating(false); setError(''); setName(''); create.current?.focus();
+          }}>Cancelar</button>
+        </div>
+      </form>}
+      <fieldset className="admin-filters" disabled={busy}>
+        <legend className="sr-only">Filtrar personas</legend>
+        <label>Buscar persona<span className="admin-search"><Icon name="search"/>
+          <input ref={search} id="people-query" type="search" value={query} onChange={event => { setQuery(event.target.value); setPending(null); }}/>
+        </span></label>
+        <label>Estado<select value={filter} onChange={event => { setFilter(event.target.value); setPending(null); }}>
+          <option value="">Todos</option><option value="1">Activas</option><option value="0">Archivadas</option>
+        </select></label>
+      </fieldset>
+      {loading && <p role="status" className="loading">Cargando personas…</p>}
       {loadError && <p role="alert" className="field-error">{loadError} <button className="text-button" onClick={() => setRevision(value => value + 1)}>Reintentar</button></p>}
-      {!loading && !loadError && !visible.length && <p>No hay personas que coincidan con la búsqueda.</p>}
-      <ul className="people-list">{visible.map(person => {
+      {!loading && !loadError && <AdminResults count={visible.length} total={people.length} clear={query || filter ? () => {
+        setQuery(''); setFilter(''); search.current?.focus();
+      } : undefined}/>}
+      {!loading && !loadError && !visible.length && <p className="admin-no-results">No hay personas que coincidan con los filtros.</p>}
+      <ul className="admin-list">{visible.map(person => {
         const self = person.id === member.id;
         const actions: PersonAction[] = ['nombre', person.activo ? 'pin' : 'restaurar'];
         if (!self && person.activo) actions.push('archivar');
         if (!self) actions.push('eliminar');
+        const summaryId = 'manage-person-' + person.id;
+        const identity = <span className="person-identity"><Avatar person={person}/>
+          <span><strong>{person.nombre_visible}</strong>
+            <small>{self ? 'Tu perfil · Administración' : person.activo ? 'Activo' : 'Archivado'} · {person.opiniones} {person.opiniones === 1 ? 'valoración' : 'valoraciones'}</small>
+          </span>
+        </span>;
         return <li key={person.id}>
-          <strong>{person.nombre_visible}</strong>
-          <small>{self ? 'Tu perfil · Administración' : person.activo ? 'Activo' : 'Archivado'} · {person.opiniones} {person.opiniones === 1 ? 'opinión' : 'opiniones'}</small>
-          {pending?.person.id === person.id ?
-            <PersonConfirmation key={person.id + pending.action} change={pending} busy={busy} onCancel={() => { setPending(null); setError(''); }}
-              onSubmit={value => void save(pending, value)}/> :
-            <details className="person-actions">
-              <summary>Gestionar <span className="sr-only">a {person.nombre_visible}</span></summary>
-              <div className="person-buttons">{actions.map(action => <button key={action} className="text-button" disabled={busy}
-                onClick={() => { setError(''); setNotice(''); setPending({ person, action }); }}>{actionNames[action]}</button>)}</div>
-            </details>}
+          {pending?.person.id === person.id ? <>
+            {identity}
+            <PersonConfirmation key={person.id + pending.action} change={pending} busy={busy} error={error}
+              onCancel={() => { restoreFocus.current = summaryId; setPending(null); setError(''); }}
+              onSubmit={value => void save(pending, value)}/>
+          </> : <details className="person-actions" name="manage-person">
+            <summary id={summaryId}>{identity}Gestionar<Icon name="down" size={18}/></summary>
+            <div className="admin-action-buttons">{actions.map(action => <button key={action}
+              className={action === 'eliminar' ? 'text-button admin-danger' : 'secondary'} disabled={busy}
+              onClick={() => { setError(''); setNotice(''); setCreating(false); setPending({ person, action }); }}>{actionNames[action]}</button>)}</div>
+          </details>}
         </li>;
       })}</ul>
     </>}

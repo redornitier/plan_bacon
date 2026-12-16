@@ -1,15 +1,24 @@
+import { PageHeading } from './PageHeading';
 import { useEffect, useState } from 'react';
 import type { Profile, ProfileLikes, PublicProfile } from '../shared/domain';
 import { api } from './api';
 import { Avatar } from './Avatar';
+import { Icon } from './Icon';
+import { PringueAvatar } from './PringueAvatar';
+import { ColeccionPublica, FirmaTitulo } from './Titulos';
 
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : 'No se pudo completar la operación.';
 
-function Heart({ filled }: { filled: boolean }) {
-  return <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8"
-    fill={filled ? 'currentColor' : 'none'} strokeLinejoin="round">
-    <path d="M20.7 4.7a5.1 5.1 0 0 0-7.2 0L12 6.2l-1.5-1.5a5.1 5.1 0 0 0-7.2 7.2L12 20.6l8.7-8.7a5.1 5.1 0 0 0 0-7.2z"/>
-  </svg>;
+function Portrait({ data }: { data: PublicProfile }) {
+  const [large, setLarge] = useState(false);
+  const url = data.perfil.foto_url ?? data.perfil.avatar_url;
+  const avatar = <PringueAvatar nivel={data.nivel_pringue?.numero}>
+    <Avatar describePhoto person={{ ...data.perfil, avatar_url: url }}/>
+  </PringueAvatar>;
+  return url ? <button className="public-portrait" aria-expanded={large} onClick={() => setLarge(!large)}
+    aria-label={(large ? 'Reducir' : 'Ampliar') + ' foto de perfil de ' + data.perfil.nombre_visible}>
+    {avatar}<Icon name={large ? 'minus' : 'plus'} size={18}/>
+  </button> : <div className="public-portrait">{avatar}</div>;
 }
 
 export function PublicProfilePage({ id, viewer, dishOrigin, onLogin }: {
@@ -47,21 +56,28 @@ export function PublicProfilePage({ id, viewer, dishOrigin, onLogin }: {
 
   return <section className="narrow social-profile">
     <a className="back-link" href={dishOrigin ? `#/platos/${encodeURIComponent(dishOrigin)}` : '#/'}>
-      ← {dishOrigin ? 'Volver al plato' : 'Volver a los platos'}
+      <Icon name="back"/>{dishOrigin ? 'Volver al plato' : 'Volver a los platos'}
     </a>
+    {!data && <PageHeading className="sr-only">Perfil público</PageHeading>}
     {loadError ? <div className="error" role="alert"><p>{loadError}</p>
-      <button className="text-button" onClick={() => { setLoadError(''); setRevision(value => value + 1); }}>Volver a intentar</button></div>
+      <button className="text-button" onClick={() => { setLoadError(''); setRevision(value => value + 1); }}>Reintentar</button></div>
       : !data ? <p className="loading" role="status">Cargando el perfil…</p>
       : <div className="social-profile-details">
-        <Avatar describePhoto person={{ ...data.perfil, avatar_url: data.perfil.foto_url ?? data.perfil.avatar_url }}/>
-        <h1>{data.perfil.nombre_visible}</h1>
+        <div className="public-identity">
+          <Portrait data={data}/>
+          <div>
+            <PageHeading>{data.perfil.nombre_visible}</PageHeading>
+            <FirmaTitulo titulo={data.firma} nivel={data.nivel_pringue}/>
+          </div>
+        </div>
         {viewer?.id === id ? <a className="secondary" href="#/mi-perfil">Ir a mi perfil privado</a> : <>
           {viewer ? <button type="button" className="social-like" aria-pressed={data.me_gusta} disabled={saving} onClick={toggleLike}>
-            <Heart filled={data.me_gusta}/>Me gusta
-          </button> : <button type="button" className="social-like" onClick={onLogin}><Heart filled={false}/>Entrar para dar me gusta</button>}
+            <Icon name="heart"/>Me gusta
+          </button> : <button type="button" className="social-like" onClick={onLogin}><Icon name="heart"/>Entrar para dar me gusta</button>}
           <p className="social-like-hint">Solo {data.perfil.nombre_visible} puede ver quién ha dado «Me gusta».</p>
           {saveError && <p className="field-error" role="alert">{saveError}</p>}
         </>}
+        {data.titulos && <ColeccionPublica ganados={data.titulos} firma={data.firma}/>}
       </div>}
   </section>;
 }
@@ -83,14 +99,21 @@ function LikersList({ ownerId }: { ownerId: string }) {
     return () => controller.abort();
   }, [ownerId, revision]);
   if (error) return <div role="alert"><p className="field-error">{error}</p>
-    <button className="text-button" onClick={() => { setError(''); setRevision(n => n + 1); }}>Volver a intentar</button></div>;
+    <button className="text-button" onClick={() => { setError(''); setRevision(n => n + 1); }}>Reintentar</button></div>;
   if (!people) return <p role="status">Cargando…</p>;
   if (!people.length) return <p>Todavía no has recibido ningún «Me gusta».</p>;
   return <ul className="profile-likers">{people.map(person => <li key={person.id}>{person.nombre_visible}</li>)}</ul>;
 }
 
-export function ReceivedLikes({ ownerId }: { ownerId: string }) {
-  const [open, setOpen] = useState(false);
+export function ReceivedLikes({ ownerId, initiallyOpen = false }: { ownerId: string; initiallyOpen?: boolean }) {
+  const [open, setOpen] = useState(initiallyOpen);
+  useEffect(() => {
+    if (initiallyOpen) {
+      const title = document.getElementById('received-likes-title');
+      title?.focus({ preventScroll: true });
+      title?.scrollIntoView?.({ block: 'center' });
+    }
+  }, [initiallyOpen]);
   useEffect(() => {
     const hide = () => { if (document.hidden) setOpen(false); };
     const pageHide = () => setOpen(false);
@@ -99,7 +122,7 @@ export function ReceivedLikes({ ownerId }: { ownerId: string }) {
     return () => { document.removeEventListener('visibilitychange', hide); window.removeEventListener('pagehide', pageHide); };
   }, []);
   return <section className="received-likes" aria-labelledby="received-likes-title">
-    <h2 id="received-likes-title">Me gusta recibidos</h2>
+    <h2 id="received-likes-title" tabIndex={-1}><Icon name="heart"/>Me gusta recibidos</h2>
     <p className="social-like-hint">Solo tú puedes ver esta lista.</p>
     <button type="button" className="text-button" aria-expanded={open} aria-controls="received-likes-list"
       onClick={() => setOpen(value => !value)}>{open ? 'Ocultar lista' : 'Ver quién ha dado me gusta'}</button>

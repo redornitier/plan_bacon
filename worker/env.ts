@@ -1,4 +1,5 @@
 export interface Env {
+  PUSH_VAPID?: string;
   DB: D1Database;
   PHOTOS: R2Bucket;
   IMAGES: ImagesBinding;

@@ -1,0 +1,36 @@
+@font-face {
+  font-family: 'DM Sans';
+  src: url('/fonts/dm-sans-latin.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 100 1000;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'DM Sans';
+  src: url('/fonts/dm-sans-latin-italic.woff2') format('woff2');
+  font-style: italic;
+  font-weight: 100 1000;
+  font-display: swap;
+}
+
+:root {
+  --font-text: 'DM Sans', system-ui, sans-serif;
+  --font-mono: ui-monospace, monospace;
+  --size-page: clamp(1.75rem, 1.36rem + 1.55vw, 2.5rem);
+  --size-section: clamp(1.25rem, 1.1rem + .7vw, 1.625rem);
+  --size-card-title: clamp(1.0625rem, .98rem + .35vw, 1.25rem);
+  --size-meta: .8125rem;
+  --size-small: .875rem;
+  --leading-reading: 1.5;
+  font-family: var(--font-text);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+h1, h2, h3, p { margin: 0; }
+h1, h2, h3 { line-height: 1.18; letter-spacing: -.025em; overflow-wrap: anywhere; }
+h1 { font-size: var(--size-page); font-weight: 850; letter-spacing: -.045em; text-wrap: balance; }
+h2 { font-size: var(--size-section); font-weight: 800; letter-spacing: -.035em; }
+h3 { font-size: var(--size-card-title); font-weight: 750; }
+p { line-height: var(--leading-reading); overflow-wrap: anywhere; }
+small { font-size: var(--size-meta); }

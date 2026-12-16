@@ -67,7 +67,7 @@ export async function processPhoto(file: File, env: Env) {
     ]);
   } catch (error) {
     console.error('photo_upload_failed', String(error));
-    throw new HttpError(503, 'No se pudo subir la foto. Tu puntuación y comentario siguen aquí. Reintenta el guardado.');
+    throw new HttpError(503, 'No se pudo subir la foto. Tu puntuación y comentario siguen aquí. Reintenta el envío.');
   }
   return key;
 }

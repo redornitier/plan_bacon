@@ -18,18 +18,24 @@ async function fingerprint(value: string) {
 function token(request: Request) {
   return request.headers.get('Cookie')?.match(/(?:^|;\s*)pb_sesion=([a-f0-9]{64})(?:;|$)/)?.[1];
 }
+export async function sessionFingerprint(request: Request) {
+  const value = token(request);
+  return value ? fingerprint(value) : null;
+}
 function cookie(value: string, maxAge?: number) {
   return `${cookieName}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax${maxAge === undefined ? '' : '; Max-Age=' + maxAge}`;
 }
 export async function currentMember(request: Request, env: Env): Promise<Member | null> {
-  const value = token(request);
-  if (!value) return null;
-  const row = await env.DB.prepare(`SELECT p.id, p.nombre_visible, ${avatarUrlColumn}, a.administrador, a.verificador NOT GLOB 'p3-*' AS pin_antiguo FROM sesiones s
+  const hash = await sessionFingerprint(request);
+  if (!hash) return null;
+  const row = await env.DB.prepare(`SELECT p.id, p.nombre_visible, ${avatarUrlColumn}, a.administrador, a.lab_nivel, a.verificador NOT GLOB 'p3-*' AS pin_antiguo FROM sesiones s
     JOIN accesos a ON a.perfil_id = s.perfil_id JOIN perfiles p ON p.id = a.perfil_id
     LEFT JOIN fotos_perfil f ON f.perfil_id = p.id
     WHERE s.huella = ? AND s.vence > unixepoch() AND a.activo = 1 AND p.grupo_id = ${group}`)
-    .bind(await fingerprint(value), env.RESTAURANT_ID).first<{ id: string; nombre_visible: string; avatar_url: string | null; administrador: number; pin_antiguo: number }>();
-  return row ? { ...row, administrador: !!row.administrador, pin_antiguo: !!row.pin_antiguo } : null;
+    .bind(hash, env.RESTAURANT_ID).first<{ id: string; nombre_visible: string; avatar_url: string | null; administrador: number; lab_nivel: 0 | 1 | 2 | 3; pin_antiguo: number }>();
+  if (!row) return null;
+  const { lab_nivel, ...profile } = row;
+  return { ...profile, administrador: !!profile.administrador, pin_antiguo: !!profile.pin_antiguo, ...(lab_nivel ? { lab_nivel } : {}) };
 }
 export async function requireMember(request: Request, env: Env) {
   const member = await currentMember(request, env);

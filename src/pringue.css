@@ -1,0 +1,58 @@
+.pringue-page { max-width: 62rem; margin-inline: auto; }
+.pringue-guide { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); margin-top: var(--space-6); }
+.pringue-heading, .pringue-balance, .pringue-access {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.pringue-heading { flex-wrap: nowrap; }
+.pringue-heading p { max-width: 58ch; margin-top: var(--space-2); color: var(--muted); }
+.pringue-heading img { flex: 0 0 auto; }
+.pringue-access { justify-content: flex-start; margin-block: var(--space-3); }
+.pringue-balance {
+  border-inline-start: 4px solid var(--gold);
+  padding: var(--space-4);
+  background: var(--tint);
+}
+.pringue-points { font-size: var(--size-page); font-variant-numeric: tabular-nums; letter-spacing: -.025em; }
+.pringue-points small { font-size: 1rem; letter-spacing: normal; }
+.pringue-progress { width: 100%; }
+.pringue-progress progress { display: block; width: 100%; accent-color: var(--rust); height: .75rem; }
+.pringue-progress p { margin-top: var(--space-2); font-size: var(--size-small); }
+.pringue-levels, .pringue-rules, .pringue-admin-list, .pringue-incidents ul { padding: 0; margin: var(--space-3) 0; list-style: none; }
+.pringue-levels li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  padding-block: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+.pringue-example { display: grid; place-items: center; font-weight: 850; }
+.pringue-example > * { grid-area: 1 / 1; }
+.pringue-levels small { font-weight: 700; color: var(--rust); font-variant-numeric: tabular-nums; }
+.pringue-levels strong { display: block; margin-block: var(--space-1); font-size: var(--size-card-title); }
+.pringue-levels p { font-size: var(--size-small); color: var(--muted); }
+.pringue-rules > div { padding-block: var(--space-3); border-top: 1px solid var(--line); }
+.pringue-rules dt { display: flex; gap: var(--space-3); align-items: baseline; font-weight: 700; }
+.pringue-rules dt b { flex: 0 0 3.2rem; font-variant-numeric: tabular-nums; font-weight: 850; color: var(--green); }
+.pringue-rules .resta dt b { color: var(--danger); }
+.pringue-rules dd { margin: var(--space-1) 0 0 calc(3.2rem + var(--space-3)); line-height: var(--leading-reading); }
+.pringue-incidents summary, .pringue-moderation summary { cursor: pointer; font-weight: 650; min-height: var(--target); padding-block: var(--space-3); }
+.pringue-admin-list li, .pringue-incidents li { border-top: 1px solid var(--line); padding-block: var(--space-4); overflow-wrap: anywhere; }
+.pringue-admin-list li div { display: flex; gap: var(--space-3); flex-wrap: wrap; margin-top: var(--space-2); }
+.pringue-admin-list small { display: block; color: var(--muted); }
+.pringue-moderation { grid-column: 1/-1; margin: var(--space-1) var(--space-3); font-size: var(--size-small); }
+.pringue-moderation form > * { margin-block: var(--space-2); }
+.pringue-signature { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-1); min-height: var(--target); padding-block: var(--space-3); color: var(--rust); font-size: var(--size-small); }
+.pringue-signature span { font-weight: 750; }
+.pringue-signature:hover { text-decoration: underline; }
+
+@media (min-width: 760px) {
+  .pringue-guide { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: clamp(2rem, 5vw, 4rem); }
+}
+@media (max-width: 480px) {
+  .pringue-rules dd { margin-left: 0; }
+}

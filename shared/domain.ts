@@ -14,12 +14,12 @@ export const charLength = (value: string) => Array.from(value).length;
 export const photoUrl = (key: string, thumb = false) => `/media/${key}/${thumb ? 'thumb' : 'full'}.jpg`;
 
 export interface Profile { id: string; nombre_visible: string; avatar_url?: string | null }
-export interface PublicProfile { perfil: Profile & { foto_url?: string }; me_gusta: boolean }
+export interface PublicProfile { titulos?: import('./titulos').TituloGanado[]; firma?: import('./titulos').TituloGanado|null; perfil: Profile & { foto_url?: string }; me_gusta: boolean; nivel_pringue?: import('./pringue').TituloPringue }
 export interface ProfileLikes { perfil_id: string; personas: Pick<Profile, 'id' | 'nombre_visible'>[] }
 export interface Restaurant { id: string; nombre: string; archivado?: number }
 export interface RestaurantSummary extends Restaurant { total_platos: number; foto_clave: string | null }
-export interface Member extends Profile { administrador: boolean; pin_antiguo: boolean }
-export interface Config { sesion: Member | null; restaurante: Restaurant | null; restaurantes: Restaurant[]; perfiles: Profile[] }
+export interface Member extends Profile { administrador: boolean; pin_antiguo: boolean; lab_nivel?: 1 | 2 | 3 }
+export interface Config { pringue_activo: boolean; sesion: Member | null; restaurante: Restaurant | null; restaurantes: Restaurant[]; perfiles: Profile[] }
 export interface Dish {
   id: string; nombre: string; nombre_normalizado: string; restaurante_id: string;
   archivado?: number; restaurante_archivado?: number;
@@ -29,12 +29,15 @@ export interface Dish {
   media: number | null; total: number; foto_clave: string | null;
 }
 export type FrontReview = Pick<Opinion, 'id' | 'plato_id' | 'nombre_visible' | 'foto_clave' | 'valoracion' | 'comentario'> & {
-  plato_nombre: string; restaurante_nombre: string;
+  plato_nombre: string; restaurante_nombre: string; titulo?: string;
 };
 
 export interface Opinion {
   id: number; plato_id: string; perfil_id: string; nombre_visible: string; avatar_url?: string | null;
   perfil_disponible?: boolean;
+  firma?: import('./titulos').TituloGanado|null;
+  nivel_pringue?: import('./pringue').TituloPringue;
+  interaccion?: import('./reviewThread').ReviewInteraction;
   foto_clave: string; valoracion: number; comentario: string | null;
   creada_en: string; actualizada_en: string;
 }
